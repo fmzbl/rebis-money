@@ -1,0 +1,84 @@
+; money/memory — what has been tried, and what turned out to be false.
+;
+; A system that generates ideas forever will regenerate the same idea forever
+; unless something remembers. This is that something, and it is built out of
+; three of the language's operators rather than a database.
+;
+; ── the three ────────────────────────────────────────────────────────────
+;
+;   `(! a)`   a dream — this answer should still be here tomorrow.
+;   `(? t)`   a flashback — what does the record hold on this subject?
+;   `(* t a)` a supersede — correct what the record believes, and bury the
+;             older belief so a later recall cannot return it.
+;
+; The third is the one that makes this a memory rather than a log. A system
+; that keeps learning will keep changing its mind, and a record that held both
+; the old belief and the new one would keep recalling whichever was written
+; first. Superseding is how a corrected belief stays corrected.
+;
+; ── why exploration is forgotten ─────────────────────────────────────────
+;
+; Idea generation happens inside `{}`. Six candidates cost six answers in the
+; record and a later recall on "momentum strategies" would return five dead
+; ends ranked against the one finding. Inside an imaginary space, only what
+; crossed out is remembered — the finding, not the deliberation.
+(
+  (# money/canon)
+
+  ; (money-tried subject) — what this system already knows about a subject.
+  ;
+  ; Free: a flashback fires nothing. This is what makes it cheap enough to ask
+  ; before every idea, which is the only way it prevents anything.
+  (~ money-tried (subject)
+    '(m-recall ($ "strategy " ,subject)))
+
+  ; (money-learned subject finding) — record something that turned out true.
+  ;
+  ; A dream, so it survives the run. Subjects are spelled as one hyphenated
+  ; token because a flashback resolves a topic against the record by its terms,
+  ; and `mean reversion` is two terms that will each match things that are not
+  ; this.
+  (~ money-learned (subject finding)
+    '(m-keep ($ "strategy " ,subject " — " ,finding)))
+
+  ; (money-correct subject finding) — this system was wrong about something.
+  ;
+  ; Supersede, not another dream. Every line the topic reaches that is older
+  ; than this is buried: a later flashback returns the correction and not what
+  ; it corrected.
+  ;
+  ; This is the operator that makes a long-running system honest. A strategy
+  ; that backtested well and then lost money live has to stop being recalled as
+  ; promising, or the idea generator will keep proposing it and the evaluator
+  ; will keep half-remembering that it worked.
+  ;
+  ; Burying is a tombstone, not a deletion: the trace still shows what was
+  ; believed and when. Invisible to memory, visible in the account.
+  (~ money-correct (subject finding)
+    '(* ($ "strategy " ,subject)
+        (m-keep ($ "strategy " ,subject " — CORRECTED — " ,finding))))
+
+  ; (money-ledger) — the durable record, as a file rather than as memory.
+  ;
+  ; The record is the system's memory; this is its account. Two different
+  ; things: memory is what shapes the next idea, the account is what a person
+  ; reads to decide whether any of this is working.
+  (~ money-ledger (entry)
+    '(m-do ($ "Append one line to logs/ledger.jsonl as compact JSON with an "
+              "ISO timestamp and these fields: " ,entry
+              ". Create the file if it does not exist. Report only the line "
+              "you appended.")))
+
+  ; (money-what-failed) — the shape of this system's mistakes, not a list.
+  ;
+  ; Asked before generating ideas. A list of failures makes a generator avoid
+  ; those exact ideas; a description of the SHAPE of the failures makes it
+  ; avoid the class. The second is what actually stops the fortieth variation
+  ; on a theme that has never once worked.
+  (~ money-what-failed ()
+    '(-> (m-recall "strategy rejected")
+         ($ "Above are strategies this system tried and rejected. Do not list "
+            "them. Describe, in at most three sentences, what they have in "
+            "common — the assumption they shared, or the market condition they "
+            "all needed. If there is no pattern, say so in one sentence.")))
+)

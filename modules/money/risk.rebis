@@ -1,0 +1,104 @@
+; money/risk — the limits, expressed as a property of the pipeline.
+;
+; ── why an invariant and not a check ──────────────────────────────────────
+;
+; `(@ check body)` holds across every ARROW inside `body`. After each stage the
+; check runs with the pair as input and must answer exactly 0 or 1; a 0 stops
+; the chain and names the edge it stopped at.
+;
+; That is a different thing from calling a risk function at the top of the
+; trading code. A called check protects the place it is called. An invariant
+; protects every transition in the scope, including the ones added later by a
+; system rewriting itself — which is precisely the case here. This system edits
+; its own strategy and execution code; a limit it could edit around is not a
+; limit.
+;
+; It is also the reason `@` is an operator rather than a macro: a macro wraps a
+; form, but it cannot reach into a chain the caller wrote and instrument the
+; arrows between its stages.
+;
+; ── the numbers are computed, not judged ──────────────────────────────────
+;
+; Every threshold below is arithmetic in the numeric plane, which fires nothing.
+; A risk limit enforced by asking a model whether the risk is acceptable would
+; cost a call per arrow and would be wrong occasionally, in a direction nobody
+; can predict.
+(
+  (# money/canon)
+  (# money/metrics)
+
+  ; The ceilings. Written here, once, as quantities.
+  ;
+  ; These are the only numbers in the system that the system may not rewrite —
+  ; see money/rewrite, which refuses to touch this file. A self-improving
+  ; system that can raise its own risk limits will, because raising them
+  ; improves every metric it is measured on.
+
+  ; (r-max-position-fraction) — most of the account one position may use.
+  (~ r-max-position-fraction () '|(1 ([reciprocal] 10))|)
+
+  ; (r-max-drawdown) — stop everything past this loss from the high water mark.
+  (~ r-max-drawdown () '|(3 ([reciprocal] 20))|)
+
+  ; (r-max-leverage) — a perpetual will offer far more than this.
+  (~ r-max-leverage () '|3|)
+
+  ; (r-kelly-fraction) — the share of a Kelly-optimal size actually taken.
+  ;
+  ; A quarter. Full Kelly is optimal for someone who knows their edge exactly;
+  ; this system's edge is an estimate from a backtest of a strategy it invented,
+  ; which is the least reliable kind of estimate there is. Over-betting a
+  ; mis-estimated edge does not reduce the return, it removes the account.
+  (~ r-kelly-fraction () '|(1 ([reciprocal] 4))|)
+
+  ; (money-within-limits) — the invariant itself.
+  ;
+  ; Runs after every arrow in the guarded pipeline. Reads the live account
+  ; state, compares it against the ceilings above, and answers 0 or 1.
+  ;
+  ; Cost: one firing per arrow to read the state, then free arithmetic. The
+  ; reading has to be a firing because the numbers come from outside; the
+  ; deciding does not, and is not.
+  (~ money-within-limits ()
+    '(-> (m-do ($ "Read state/account.json, which bin/hyperliquid.py writes. "
+                  "Report exactly four numbers separated by single spaces and "
+                  "nothing else: equity, peak_equity, largest_position_notional, "
+                  "current_leverage. If the file is missing or unreadable, "
+                  "report `0 0 0 0` — a system that cannot see its own account "
+                  "must not be allowed to continue."))
+         ($ "Four numbers were given: equity, peak equity, largest position "
+            "notional, current leverage.\n"
+            "Answer 0 if ANY of these is true:\n"
+            "  - equity is 0 (the account could not be read)\n"
+            "  - (peak - equity) / peak exceeds " (r-max-drawdown) "\n"
+            "  - position notional / equity exceeds " (r-max-position-fraction) "\n"
+            "  - leverage exceeds " (r-max-leverage) "\n"
+            "Otherwise answer 1.\n"
+            "Return exactly one character, 0 or 1. When a number is missing or "
+            "unparseable, answer 0 — an unreadable limit is a breached one.")))
+
+  ; (r-size edge odds equity) — how large a position this edge justifies.
+  ;
+  ; Kelly, quartered, then capped by the position ceiling. Two independent
+  ; bounds rather than one: Kelly limits by confidence, the ceiling limits by
+  ; concentration, and a strategy that is very confident about one instrument
+  ; should still not be the whole account.
+  ;
+  ; Entirely arithmetic. Free.
+  (~ r-size (edge odds equity)
+    '|([min] ([product] (n-kelly ,edge ,odds) (r-kelly-fraction) ,equity)
+             ([product] (r-max-position-fraction) ,equity))|)
+
+  ; (r-halt reason) — stop, and say why, in a place a person will look.
+  ;
+  ; Called when the invariant fails. It does not attempt to fix anything: a
+  ; breached limit is exactly the moment when a system that rewrites itself
+  ; should stop rewriting itself.
+  (~ r-halt (reason)
+    '(m-do ($ "The risk invariant failed: " ,reason
+              "\nWrite a timestamped line to logs/halt.log recording this. "
+              "Then, if and only if state/mandate says LIVE, run "
+              "`python3 bin/execute.py --flatten` to close open positions. "
+              "Do not open anything. Do not modify any strategy file. "
+              "Report what you did in one line.")))
+)

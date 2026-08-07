@@ -1,0 +1,8 @@
+# Live state and output. The system rewrites its code, which is committed; its
+# state is not, so a `git checkout -- .` revert of a bad rewrite cannot also
+# roll back the account or lose the ledger.
+state/account.json
+state/mandate
+state/phase
+logs/
+__pycache__/

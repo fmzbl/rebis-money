@@ -1,0 +1,169 @@
+; money/metrics — every number this system decides on, computed for free.
+;
+; ── why the numeric plane and not a prompt ────────────────────────────────
+;
+; A trading system is mostly arithmetic: is this Sharpe better than that one,
+; is the drawdown inside the limit, is the improvement still worth the calls it
+; costs. Asking a model to do that arithmetic is three bad things at once — it
+; costs a firing, it is occasionally wrong, and it is wrong in a way that reads
+; exactly like being right.
+;
+; Inside `| … |` nothing fires. Every form keeps its abstract meaning and finds
+; what that becomes when the values are quantities: `$` is the monoid operation
+; and so addition, `[m]` is a fold, `^` is the inverse and so negation, `%`
+; branches on zero. **A numeric plane costs zero model calls**, so a system that
+; does all its comparing in here can compare as often as it likes.
+;
+; That is what makes the risk invariant affordable. It runs after every arrow in
+; the pipeline, and if each run cost a model call the guard would cost more than
+; the work it guards.
+;
+; ── the one seam ──────────────────────────────────────────────────────────
+;
+; The plane cannot ask anything — a prompt inside it is READ as a quantity, not
+; fired. So every number a model produces enters through `m-number`, once, at
+; the boundary. After that it is arithmetic all the way down.
+(
+  (# money/canon)
+
+  ; ── reading numbers in ────────────────────────────────────────────────
+
+  ; (n-of working) — one quantity, out of something that had to be asked.
+  ;
+  ; The crossing. One firing, and the only firing in this file.
+  (~ n-of (working)
+    '(m-number ,working))
+
+  ; ── comparison ────────────────────────────────────────────────────────
+  ;
+  ; Each answers 0 or 1, which is exactly what `%` reads — in both planes. That
+  ; is the joint: a comparison computed for free in here decides a branch out
+  ; there.
+
+  ; (n-better a b) — is a strictly greater than b?
+  (~ n-better (a b)
+    '|([more] ,a ,b)|)
+
+  ; (n-worse a b) — is a strictly less than b?
+  (~ n-worse (a b)
+    '|([less] ,a ,b)|)
+
+  ; (n-at-least a b) — a >= b, as the negation of a < b.
+  ;
+  ; `%` in the numeric plane branches on zero rather than on an exact token, so
+  ; inverting a comparison is a gate rather than a `not` operator.
+  (~ n-at-least (a b)
+    '|(% ([less] ,a ,b) 0 1)|)
+
+  ; ── the quantities this system actually decides on ────────────────────
+
+  ; (n-return entry exit) — fractional return of one round trip.
+  ;
+  ;     (exit - entry) / entry
+  ;
+  ; Subtraction is `$` with a negated operand: `^` is the inverse in this
+  ; plane, and division is multiplication by a reciprocal. Both spellings are
+  ; the plane's own, not a macro pretending to be arithmetic.
+  (~ n-return (entry exit)
+    '|([product] ($ ,exit (^ ,entry)) ([reciprocal] ,entry))|)
+
+  ; (n-net gross fees) — what is left after costs.
+  ;
+  ; Its own macro because the most common way a backtest lies is by forgetting
+  ; this. A strategy that trades often can be comfortably profitable gross and
+  ; reliably unprofitable net, and the difference is one subtraction nobody
+  ; made.
+  (~ n-net (gross fees)
+    '|($ ,gross (^ ,fees))|)
+
+  ; (n-drawdown peak trough) — how far down from the high water mark.
+  ;
+  ; Positive by construction, via `[abs]`, so a caller comparing it to a limit
+  ; does not have to know which way round it was subtracted.
+  (~ n-drawdown (peak trough)
+    '|([abs] ([product] ($ ,trough (^ ,peak)) ([reciprocal] ,peak)))|)
+
+  ; (n-expectancy win-rate avg-win loss-rate avg-loss) — expected value per trade.
+  ;
+  ;     p(win) * avg-win  -  p(loss) * avg-loss
+  ;
+  ; The number that decides whether a strategy is worth running at all, and the
+  ; one a good-looking win rate most often hides: a 70% win rate with a loss
+  ; three times the size of the win is a losing strategy.
+  (~ n-expectancy (win-rate avg-win loss-rate avg-loss)
+    '|($ ([product] ,win-rate ,avg-win)
+         (^ ([product] ,loss-rate ,avg-loss)))|)
+
+  ; (n-kelly edge odds) — the fraction of capital this edge justifies.
+  ;
+  ; Used as a ceiling, never as a size. Full Kelly is the growth-optimal bet for
+  ; someone certain of their edge, and nobody here is certain of anything — the
+  ; edge is an estimate from a backtest. See `money/risk`, which takes a
+  ; fraction of this.
+  (~ n-kelly (edge odds)
+    '|([product] ,edge ([reciprocal] ,odds))|)
+
+  ; ── the stopping rule ─────────────────────────────────────────────────
+
+  ; (n-improvement before after) — how much better, as a fraction.
+  ;
+  ; Signed on purpose: a rewrite that made things worse must be able to say so
+  ; as a negative number rather than as a small positive one.
+  (~ n-improvement (before after)
+    '|([product] ($ ,after (^ ,before)) ([reciprocal] ([abs] ,before)))|)
+
+  ; (n-diminishing before after threshold) — has this stopped being worth it?
+  ;
+  ; The stopping condition, and the whole reason this system terminates. A loop
+  ; that rewrites until profitable does not converge; it wanders until it finds
+  ; a shape that fits the noise, and every further round makes the fit tighter
+  ; and the strategy worse.
+  ;
+  ; So the loop stops on the DERIVATIVE, not on the level. Answering 1 means
+  ; the last round bought less than `threshold` and the next one is not worth
+  ; its calls.
+  ;
+  ; Free, which matters: this is asked after every round.
+  (~ n-diminishing (before after threshold)
+    '|([less] (n-improvement ,before ,after) ,threshold)|)
+
+  ; (n-overfit in-sample out-of-sample) — is the backtest lying?
+  ;
+  ; The single most important number in the system, and the reason it holds
+  ; back data it never optimises against.
+  ;
+  ; A strategy found by searching until something looks good will look good on
+  ; the data it was found in. What it does on data it has never seen is the
+  ; only measurement that means anything. When out-of-sample is far below
+  ; in-sample the difference is not bad luck — it is the search, working
+  ; exactly as it must, fitting noise.
+  ;
+  ; Answers 1 when out-of-sample keeps at least half of in-sample. Half is
+  ; harsh and deliberately so: this gate exists to reject, and a lenient
+  ; overfitting test is a decoration.
+  (~ n-overfit (in-sample out-of-sample)
+    '|([more] ,out-of-sample ([product] ,in-sample (1 ([reciprocal] 2))))|)
+
+  ; ── portfolio arithmetic ──────────────────────────────────────────────
+
+  ; (n-total …) — sum a list of returns. `[sum]` is the fold.
+  (~ n-total (a b c)
+    '|([sum] ,a ,b ,c)|)
+
+  ; (n-worst …) — the largest loss among several. `[min]` over signed returns.
+  (~ n-worst (a b c)
+    '|([min] ,a ,b ,c)|)
+
+  ; (n-mean-of-three a b c) — the average, as a fold and a reciprocal.
+  (~ n-mean-of-three (a b c)
+    '|([product] ([sum] ,a ,b ,c) ([reciprocal] 3))|)
+
+  ; (n-readable value) — a quantity a person can read.
+  ;
+  ; The plane is exact, and exactness compounds: an iterated calculation
+  ; converges to a ratio of eleven-digit integers that is perfectly correct and
+  ; completely unreadable. `[round]` is the plane's own answer — a grid the
+  ; caller names, rather than a precision silently chosen for them.
+  (~ n-readable (value)
+    '|([round] ,value 10000)|)
+)

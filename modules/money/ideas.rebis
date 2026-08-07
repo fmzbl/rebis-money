@@ -1,0 +1,98 @@
+; money/ideas — where new strategies come from.
+;
+; The generator has one job that is harder than it sounds: produce ideas that
+; are actually different from each other. A model asked for six trading
+; strategies returns six spellings of momentum, because that is the centre of
+; the distribution it was trained on, and six correlated ideas evaluated
+; independently look like six independent confirmations.
+;
+; So the ideas are generated from deliberately different starting points, and
+; the starting points are the parameter — not the prompt.
+;
+; ── everything here happens inside `{}` ───────────────────────────────────
+;
+; Exploration must not become memory. Six candidates of which one survives
+; should leave one thing in the record, not six; otherwise a later flashback on
+; "mean reversion" returns five rejected variants ranked against the finding.
+; The imaginary space is what makes a system that thinks a lot still recall
+; clearly.
+(
+  (# money/canon)
+  (# money/memory)
+
+  ; (money-lens angle) — one idea, from one deliberate direction.
+  ;
+  ; The angle is what makes a fan-out diverse rather than redundant. Each is a
+  ; different theory of where an edge could come from, so two lenses disagree
+  ; about what to even look at.
+  (~ money-lens (angle)
+    '($ "Propose ONE testable trading strategy for a Hyperliquid perpetual "
+        "future. Approach it strictly from this angle: " ,angle
+        "\n\nAvoid what has already failed here: " (money-what-failed)
+        "\n\nGive exactly four lines, no preamble:\n"
+        "NAME: one hyphenated token\n"
+        "SIGNAL: the precise entry and exit rule, in terms a program can "
+        "evaluate from OHLCV bars — no discretion, no 'when it looks like'\n"
+        "WHY: the market mechanism that would make this pay, in one sentence. "
+        "Not 'because it backtests well' — the reason the other side of the "
+        "trade is willing\n"
+        "FALSIFIER: the observation that would prove this does not work"))
+
+  ; (money-ideas) — a fan of candidates, from angles that disagree.
+  ;
+  ; A mediator over six branches: all six run, then the mediator reads the set
+  ; and picks. The angles are chosen to be mutually awkward — a microstructure
+  ; idea and a macro-flow idea cannot both be the same trade wearing two names.
+  ;
+  ; The mediator's instruction is the important part. Asked for the "best" it
+  ; would pick the most plausible-sounding, which is the most familiar, which is
+  ; the one most likely to be already arbitraged. Asked for the most testable
+  ; and least crowded, it picks something that can actually be falsified.
+  ;
+  ; Cost: six firings plus one mediation. Wrapped so none of the six pollutes
+  ; the record.
+  (~ money-ideas ()
+    '(m-quiet
+       ([($ "Six strategy proposals are given. Choose the ONE most worth "
+            "testing. Judge on: can its signal be computed exactly from OHLCV "
+            "bars, is its FALSIFIER a real observation rather than a "
+            "restatement, and is its WHY a mechanism rather than a pattern. "
+            "Prefer the least crowded idea over the most plausible one — a "
+            "strategy that sounds obviously right is one many people are "
+            "already running. Return the chosen proposal verbatim, its four "
+            "lines and nothing else.")]
+        (money-lens "market microstructure — the order book, spread, and what happens around liquidations")
+        (money-lens "funding rates and the cost of carry, which is what a perpetual is for")
+        (money-lens "cross-asset lead-lag: something else moves first and this follows")
+        (money-lens "volatility regime — the same signal behaves differently in calm and in panic")
+        (money-lens "reflexive positioning: crowding, open interest, and what forced sellers must do")
+        (money-lens "an inefficiency specific to this venue that would not exist on a larger one"))))
+
+  ; (money-sharpen idea) — make a proposal precise enough to implement.
+  ;
+  ; A separate step from generation, because these are different skills and a
+  ; single prompt asked to do both does the first well and the second vaguely.
+  ; The output of this is what gets written into code.
+  (~ money-sharpen (idea)
+    '(-> ,idea
+         ($ "Turn the strategy above into an exact specification. Every "
+            "threshold gets a number and a unit. Every 'recent' gets a bar "
+            "count. State the position sizing rule, the stop, and the maximum "
+            "holding period. If any part cannot be made exact, say which part "
+            "and stop — an underspecified strategy must not be implemented, "
+            "because what gets coded will be the coder's guess and the "
+            "backtest will measure the guess.")))
+
+  ; (money-novel idea) — is this actually new here?
+  ;
+  ; Checked against memory before anything is spent implementing it. Free on
+  ; the recall side; one firing to judge.
+  (~ money-novel (idea)
+    '(m-binary
+       ($ ,idea
+          "\n\nAgainst what this system has already tried:\n"
+          (money-tried "all")
+          "\n\nIs the strategy above materially different from everything "
+          "above — a different mechanism, not the same mechanism with "
+          "different numbers? Answer 1 only if it is genuinely new.")))
+)

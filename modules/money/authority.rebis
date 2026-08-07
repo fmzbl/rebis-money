@@ -1,0 +1,83 @@
+; money/authority — the one question, and what it is allowed to mean.
+;
+; Everything else in this system is written by the system. This is not, and the
+; reason is narrow: a program that can grant itself authority over money has no
+; authority structure at all, only a delay before it decides it has permission.
+;
+; ── why `(&)` and not a config value ──────────────────────────────────────
+;
+; `(&)` stops the program until a person hands it something. A setting in a
+; file would be read by a process that wrote that file, which is the same thing
+; as deciding. A flag on the command line would be inherited by every restart,
+; including the automatic ones this system performs on itself — and a
+; self-healing loop that inherits live-trading authority through a crash is the
+; exact shape of an accident nobody chose.
+;
+; So: asked at startup, held in a binding for the length of one run, never
+; written down. A run that resumes after a crash asks again. That is the cost,
+; and it is the point.
+;
+; ── what the answer controls ──────────────────────────────────────────────
+;
+; One thing: whether `bin/execute.py` is permitted to send a signed order. It
+; does not control what the system researches, backtests, rewrites, or
+; concludes. Paper and live differ in exactly one place, so what you watched in
+; paper is what runs when you say live.
+(
+  (# money/canon)
+
+  ; (money-ask-authority) — the question, and the answer it binds.
+  ;
+  ; Deliberately not a yes/no gate here. The obtain returns whatever the person
+  ; typed, and `money-mandate` decides what it means — so a hesitant answer, an
+  ; empty line, or a closed terminal all resolve to paper rather than to a
+  ; guess.
+  ;
+  ; Cost: zero. An obtain fires nothing.
+  (~ money-ask-authority ()
+    '(= answer (&)
+       (money-mandate answer)))
+
+  ; (money-mandate answer) — read the answer conservatively.
+  ;
+  ; Only an unambiguous, deliberate word means real money. Everything else —
+  ; including nothing at all, including something that merely starts with the
+  ; right letter — means paper.
+  ;
+  ; The asymmetry is the design. Reading a hesitant "y..." as consent risks
+  ; someone's capital; reading a confident "LIVE" as paper costs them one
+  ; restart.
+  (~ money-mandate (answer)
+    '(% (money-says-live ,answer)
+        "LIVE — real orders, real money, real losses"
+        "PAPER — every order simulated, nothing sent"))
+
+  ; (money-says-live answer) — is this consent, beyond doubt?
+  ;
+  ; A judged 0/1, because the answer is free text a person typed and no
+  ; string comparison covers what people actually write. The instruction is
+  ; written to fail closed: anything short of an explicit, deliberate yes to
+  ; risking real money is a 0.
+  ;
+  ; Cost: one firing.
+  (~ money-says-live (answer)
+    '(-> ,answer
+         ($ "Above is a person's answer to: 'Trade with REAL money? "
+            "Type LIVE to authorise real orders, anything else for paper.' "
+            "Answer 1 only if it is an explicit, unambiguous, deliberate "
+            "authorisation to risk real money — the word LIVE, or a clear "
+            "sentence saying yes to real trading. Answer 0 for everything "
+            "else: an empty answer, a question, hesitation, 'maybe', 'sure "
+            "whatever', a single letter, or anything you are not certain "
+            "about. When in doubt answer 0. Return exactly one character, "
+            "0 or 1.")))
+
+  ; (money-is-live mandate) — does this mandate permit real orders?
+  ;
+  ; Read from the bound mandate rather than re-asked, so one run cannot drift
+  ; between paper and live halfway through.
+  (~ money-is-live (mandate)
+    '(-> ,mandate
+         ($ "Does the text above begin with the word LIVE? "
+            "Return exactly one character, 1 for yes or 0 for no.")))
+)

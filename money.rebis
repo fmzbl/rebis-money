@@ -1,0 +1,79 @@
+; money.rebis — the entry point, and the only file you ever run.
+;
+; It is written to be the one thing in this system that cannot break. Every
+; other file is rewritten by the system itself; this one is not, and it is the
+; reason an interrupted run can be resumed rather than restarted.
+;
+; Run it:
+;     ./run.sh
+;
+; It asks one question, once, and then does not need you again.
+;
+; ── what it does ──────────────────────────────────────────────────────────
+;
+;   1. asks whether real money is at stake. Nothing else in the system may
+;      decide this, and nothing may remember it across runs.
+;   2. repairs itself if the last run left anything broken.
+;   3. reads where the last run stopped, and continues from there.
+;   4. loops: generate ideas -> backtest -> keep what survives out of sample
+;      -> rewrite the code that was wrong -> measure -> repeat.
+;   5. stops when the improvement stops being worth the calls it costs.
+;
+; ── why an interrupted run resumes ────────────────────────────────────────
+;
+; Every phase writes its result to `state/` before the next one starts, so the
+; unit of work that can be lost is one phase, not the run. On restart, `(&:
+; state/phase)` says where to pick up. That is the whole mechanism: this file
+; holds no state of its own, so there is nothing here to be inconsistent.
+;
+; ── the one thing that is not automatic ───────────────────────────────────
+;
+; `(&)` blocks until a person answers it. That is deliberate and it is the only
+; blocking point in the system: authority over real money is not something a
+; program should be able to grant itself, and a run that could not find a
+; person to ask should not be trading.
+
+(
+  (# money/bootstrap)
+  (# money/authority)
+  (# money/cycle)
+  (# money/memory)
+
+  ; ── 1. repair ────────────────────────────────────────────────────────────
+  ;
+  ; Before anything is asked or decided. A previous run may have been killed
+  ; mid-rewrite and left a strategy file that does not parse; a self-improving
+  ; system that cannot start is not self-healing, whatever else it does.
+  (= repaired (money-heal)
+
+  ; ── 2. authority ─────────────────────────────────────────────────────────
+  ;
+  ; Asked once, here, at the top, before any market data is read and long
+  ; before any order could be formed. `(&)` stops the program until a person
+  ; answers.
+  ;
+  ; The answer is bound and passed down. It is never written to disk, never
+  ; recalled from memory, and never inferred: a later run asks again.
+  (= mandate (money-ask-authority)
+
+  ; ── 3. resume ────────────────────────────────────────────────────────────
+  ;
+  ; Where the last run stopped. Absent means a fresh start, which is the same
+  ; code path with an empty answer.
+  (= resume-at (&: "state/phase")
+
+  ; ── 4. the loop ──────────────────────────────────────────────────────────
+  ;
+  ; Framed with the mandate, so every prompt beneath it — every idea, every
+  ; risk check, every order — is generated knowing whether this is real. A
+  ; framing reaches every prompt in its scope and fires nothing itself, so
+  ; carrying it costs nothing and forgetting it is impossible.
+  ;
+  ; Guarded by an invariant, which holds across every arrow inside: after each
+  ; stage the guard runs and must answer 1 for the chain to continue. This is
+  ; the risk limit, and it is expressed as a property of the whole pipeline
+  ; rather than as a check somebody remembered to call.
+  (+ ($ "MANDATE: " mandate)
+    (@ (money-within-limits)
+      (-> (money-resume resume-at repaired)
+          (money-improve mandate))))))))

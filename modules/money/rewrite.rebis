@@ -1,0 +1,131 @@
+; money/rewrite — the system editing itself.
+;
+; ── the two operators this is built on ────────────────────────────────────
+;
+;   `<>`  source. Not a string of the program — the program. Rebis is
+;         homoiconic, so what `<>` means is decided by where it sits: as a `$`
+;         operand it contributes its text, in an executable position it runs,
+;         inside a quote it is syntax. This is how the system reads itself.
+;
+;   `(>< …)`  meta. The operands interpolate to one prompt exactly as under
+;         `$`, that prompt fires once, and **the answer is parsed as Rebis**.
+;         What comes back is a program, so what happens to it is decided by the
+;         position the form sits in. In an executable position it runs.
+;
+; `><` is self-modification as a language feature rather than as a file write.
+; A generated program that does not parse is a diagnostic and answers nothing —
+; it is never silently skipped, which is the property that makes this safe
+; enough to do at all. The system cannot accidentally run a half-written
+; strategy, because a half-written strategy is not a program.
+;
+; Charged to the macro-expansion budget, like `<>` and a recursive macro,
+; because it is the same thing: structure that was not written down.
+;
+; ── what may be rewritten, and what may not ───────────────────────────────
+;
+; Rewritable: the strategy logic, the backtest, the benchmark, the feature
+; extraction — everything about HOW it trades.
+;
+; Not rewritable: money/risk (the limits), money/authority (the mandate), and
+; money.rebis (the entry point). A system that can edit its own limits will
+; edit them, because every limit is a constraint on the metric it is being
+; improved against. This is not a guess about misbehaviour; it is what
+; optimisation does.
+;
+; The refusal is enforced twice: stated in the instruction, and checked after.
+; Stating it alone would be trusting the thing being tested.
+(
+  (# money/canon)
+  (# money/metrics)
+  (# money/memory)
+
+  ; (w-protected) — the files no rewrite may touch.
+  (~ w-protected ()
+    '($ "money.rebis, modules/money/risk.rebis, modules/money/authority.rebis, "
+        "and anything under state/"))
+
+  ; (w-read-self) — what this system currently is.
+  ;
+  ; `<>` in an interpolated position contributes the program's own text. The
+  ; system reads its own source the way it reads anything else, with no
+  ; special-cased "read my file" path that could point at the wrong file.
+  (~ w-read-self ()
+    '($ "The program currently running is:\n" <>))
+
+  ; (w-propose target finding) — a rewrite, as Rebis, generated and run.
+  ;
+  ; The `><` here is the whole self-modification mechanism. The prompt is
+  ; assembled from the current source, the finding that motivated the change,
+  ; and the constraints; the answer comes back as a program and runs.
+  ;
+  ; It is wrapped in `{}` — an imaginary space. The deliberation about what to
+  ; change should not become part of what the system remembers about its own
+  ; strategies. Only the outcome crosses out.
+  (~ w-propose (target finding)
+    '(m-quiet
+       (>< "You are rewriting one file of a live trading system.\n\n"
+           (w-read-self)
+           "\n\nThe file to change: " ,target
+           "\nWhat measurement motivated the change: " ,finding
+           "\n\nYou MUST NOT modify " (w-protected)
+           ". Those hold the risk limits and the money mandate. A rewrite that "
+           "touches them will be rejected and the round wasted.\n\n"
+           "Return a Rebis program that carries out the change by instructing "
+           "a tool agent — a quoted prompt telling it exactly which file to "
+           "edit and how. Return only Rebis source, no fence and no prose. "
+           "If the change cannot be made without touching a protected file, "
+           "return the single program \"REFUSED: the change requires editing a "
+           "protected file\" and nothing else.")))
+
+  ; (w-touched-protected) — did the last rewrite reach where it must not?
+  ;
+  ; Checked after, against the working tree, rather than trusted from the
+  ; instruction. The point of a protected file is that the check does not
+  ; depend on the good behaviour of what is being checked.
+  (~ w-touched-protected ()
+    '(m-binary
+       (m-do ($ "Run `git status --porcelain` and `git diff --stat`. "
+                "Report whether any of these files was modified: "
+                (w-protected)
+                ". Answer with the file names if so, or the word CLEAN if not."))))
+
+  ; (w-revert) — undo the last rewrite.
+  ;
+  ; Used when a rewrite touched a protected file or made the metric worse. Git
+  ; is the mechanism: every round commits, so reverting is a real operation on
+  ; a real history rather than a saved copy the system manages itself.
+  (~ w-revert (why)
+    '(m-do ($ "Revert the working tree to the last commit with "
+              "`git checkout -- .` and `git clean -fd bin modules`. "
+              "Then append one timestamped line to logs/reverted.log saying: "
+              ,why ". Report the commit you reverted to.")))
+
+  ; (w-commit note) — make this round part of the history.
+  ;
+  ; Every round commits, whether or not it improved anything. A history with
+  ; only the successes in it cannot answer "what did we try that failed", which
+  ; is the question the next round most needs answered.
+  (~ w-commit (note)
+    '(m-do ($ "Stage everything except state/ and logs/, and commit with the "
+              "message: " ,note
+              ". If there is nothing to commit, say so. Report the short hash.")))
+
+  ; (w-rewrite target finding before after) — one guarded rewrite.
+  ;
+  ; The full cycle: propose, check what it touched, measure, keep or revert.
+  ;
+  ; The gate is deliberately conservative in both directions. A rewrite that
+  ; touched a protected file is reverted without even looking at whether it
+  ; helped — a change that improved the metric BY relaxing a limit is the worst
+  ; possible thing to keep, because it will look like the best result so far.
+  (~ w-rewrite (target finding before after)
+    '(% (w-touched-protected)
+        (-> (w-revert ($ "rewrite of " ,target " modified a protected file"))
+            (money-correct ,target "attempted to edit its own limits — reverted"))
+        (% (n-better ,after ,before)
+           (-> (w-commit ($ "improve " ,target ": " ,finding))
+               (money-learned ,target ($ "improved to " ,after)))
+           (-> (w-revert ($ "rewrite of " ,target " did not improve: "
+                            ,before " -> " ,after))
+               (money-correct ,target ($ "change made it worse — reverted"))))))
+)

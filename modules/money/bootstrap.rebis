@@ -1,0 +1,93 @@
+; money/bootstrap — repair before anything else runs.
+;
+; A system that rewrites its own code will eventually be killed in the middle of
+; doing so. What it leaves behind is a file that half-parses, a benchmark that
+; references a function that no longer exists, or a state directory describing a
+; phase that never finished.
+;
+; Self-healing is not a feature bolted on afterwards. It is the first thing that
+; runs, every time, before the authority question and long before any market
+; data — because a run that cannot repair itself cannot be trusted to notice
+; what else is wrong.
+;
+; ── the ordering that matters ─────────────────────────────────────────────
+;
+; Repair happens BEFORE the mandate is asked. A person answering "LIVE" should
+; be authorising a system that is known to be intact, not one that is about to
+; discover it is broken. If repair fails, the run stops here, and nobody was
+; ever asked for money.
+(
+  (# money/canon)
+
+  ; (money-heal) — make the repository runnable, or say why it is not.
+  ;
+  ; Every check is a thing that has actually broken a run of this system:
+  ; a strategy file that does not parse, a benchmark that errors before it
+  ; measures anything, a state file describing a phase that is not a phase.
+  ;
+  ; Cost: one firing when everything is intact — the agent looks and reports
+  ; nothing wrong. Repairs cost what the repair costs.
+  (~ money-heal ()
+    '(m-do ($ "Check that this system is intact, and repair what is not.\n"
+              "1. Every .rebis file under modules/ must parse. Run "
+              "`rebis check` on each if the binary is on PATH; otherwise read "
+              "them and look for unbalanced parentheses or an unterminated "
+              "string.\n"
+              "2. Every .py file under bin/ must import without error: run "
+              "`python3 -c 'import ast,sys; ast.parse(open(f).read())'` on each.\n"
+              "3. state/phase, if present, must contain one of: ideas, "
+              "backtest, evaluate, rewrite, benchmark, done. Anything else is "
+              "a torn write — delete the file, which means start from the "
+              "beginning.\n"
+              "4. bin/ must contain hyperliquid.py, backtest.py, execute.py "
+              "and benchmark.py. A missing one is not repairable by guessing; "
+              "report it.\n\n"
+              "Repair what you can, in place. Then report exactly one line: "
+              "either `INTACT` or `REPAIRED: ` followed by what you changed, "
+              "or `BROKEN: ` followed by what you could not fix.")))
+
+  ; (money-usable repaired) — may the run proceed?
+  ;
+  ; A repair that failed stops the run before the authority question. There is
+  ; no partial credit here: a system that knows one of its own files is broken
+  ; has no business forming an order from it.
+  (~ money-usable (repaired)
+    '(m-binary ($ ,repaired
+                  "\n\nDoes the line above say the system is intact or "
+                  "repaired, as opposed to broken?")))
+
+  ; (money-resume phase repaired) — pick up where the last run stopped.
+  ;
+  ; The phase file is the whole resume mechanism. Each phase writes its own
+  ; result before the next begins, so what an interruption can cost is one
+  ; phase — never the run, and never a position.
+  ;
+  ; An absent phase is not an error. It is a first run, and it is the same code
+  ; path with nothing to skip.
+  (~ money-resume (phase repaired)
+    '(% (money-usable ,repaired)
+        (% (m-binary ($ ,phase "\n\nIs there a phase name above?"))
+           (m-do ($ "The previous run stopped part-way through the phase named "
+                    "in state/phase. Read state/ to see what that phase had "
+                    "already produced, discard anything it wrote that is "
+                    "incomplete, and report in one line what is safe to build "
+                    "on. Do not redo work that finished."))
+           "fresh start — no previous phase to resume")
+        (m-do ($ "This system reports itself BROKEN and cannot repair itself: "
+                 ,repaired
+                 " Write that to logs/broken.log with a timestamp and stop. "
+                 "Do not attempt to trade, backtest, or rewrite anything."))))
+
+  ; (money-checkpoint phase note) — record where we are, before going on.
+  ;
+  ; Written by each phase as it completes, which is what makes the next run's
+  ; resume meaningful. A dream as well as a file: the file is how the next
+  ; process finds it, the dream is how a later flashback recalls it.
+  (~ money-checkpoint (phase note)
+    '(m-keep
+       (m-do ($ "Write exactly this word to state/phase, replacing whatever is "
+                "there: " ,phase
+                ". Then append one timestamped line to logs/progress.log "
+                "recording: " ,note
+                ". Report only the word you wrote."))))
+)

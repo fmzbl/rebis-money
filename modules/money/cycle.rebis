@@ -1,0 +1,167 @@
+; money/cycle — the loop, and the reason it stops.
+;
+; ── the shape ─────────────────────────────────────────────────────────────
+;
+;   ideas -> sharpen -> backtest in-sample -> hold out -> rewrite -> measure
+;
+; Each stage is an arrow, which is what puts the risk invariant between them:
+; `@` holds across every arrow in its scope, so the limit is checked after each
+; transition rather than at a place someone remembered to check it.
+;
+; ── why it stops, and why that is the hard part ───────────────────────────
+;
+; "Rewrite until profitable" does not terminate, and it does not converge. It
+; is a search over strategy space scored by backtest, and a long enough search
+; will always find something that scores well — on the data it searched. That
+; result is noise wearing the shape of an edge, and every extra round makes the
+; fit tighter and the live performance worse.
+;
+; So this loop stops on two conditions, and both are about the derivative
+; rather than the level:
+;
+;   1. DIMINISHING RETURNS — the last round improved out-of-sample performance
+;      by less than the threshold. Not in-sample. In-sample improvement is what
+;      the search optimises and will continue producing indefinitely.
+;
+;   2. OVERFITTING — out-of-sample kept less than half of in-sample. This means
+;      the search has started fitting the training data, and further rounds will
+;      make it worse, not better, however good the numbers look.
+;
+; The holdout is never optimised against and never shown to the idea generator.
+; The moment it is, it stops being a holdout and the system has no measurement
+; left that means anything.
+(
+  (# money/canon)
+  (# money/metrics)
+  (# money/memory)
+  (# money/ideas)
+  (# money/risk)
+  (# money/rewrite)
+  (# money/bootstrap)
+
+  ; (c-threshold) — the improvement below which another round is not worth it.
+  ;
+  ; Two percent. Under this, the measured gain is smaller than the noise in the
+  ; measurement, so "it improved" and "it did not" are the same observation.
+  (~ c-threshold () '|(1 ([reciprocal] 50))|)
+
+  ; (c-candidate) — one idea, taken as far as a number.
+  ;
+  ; Inside `{}`: generating and sharpening a candidate involves a lot of
+  ; thinking that should not become memory. What crosses out is the
+  ; specification and its score, not the six angles that produced it.
+  (~ c-candidate ()
+    '(m-quiet
+       (= idea (money-ideas)
+          (% (money-novel idea)
+             (money-sharpen idea)
+             ($ "REJECTED: already tried — " idea)))))
+
+  ; (c-score spec window) — backtest a specification over a named window.
+  ;
+  ; The window is a parameter so the same code measures in-sample and
+  ; out-of-sample. One function, two calls: a separate holdout evaluator would
+  ; eventually drift from the training one and the comparison would be
+  ; meaningless.
+  (~ c-score (spec window)
+    '(n-of
+       (m-do ($ "Backtest this strategy specification over the " ,window
+                " window using bin/backtest.py. Write the specification to "
+                "state/candidate.json first, in the schema bin/backtest.py "
+                "expects. Include realistic taker fees and funding. "
+                "Report ONLY the net Sharpe ratio as a bare number. "
+                "If the backtest cannot run, report 0.\n\n"
+                "Specification:\n" ,spec))))
+
+  ; (c-survives spec) — does this candidate survive its own holdout?
+  ;
+  ; Both windows scored, then compared with free arithmetic. The gate is
+  ; `n-overfit`, which demands out-of-sample keep at least half of in-sample.
+  ;
+  ; A candidate that fails here is not a near miss to be tuned. It is evidence
+  ; that the search found noise, and tuning it is how a system spends a hundred
+  ; rounds getting worse.
+  (~ c-survives (spec)
+    '(= in-sample (c-score ,spec "in-sample training")
+        (= held-out (c-score ,spec "held-out validation, never optimised against")
+           (% (n-overfit in-sample held-out)
+              (-> (money-learned "surviving"
+                                 ($ "in-sample " in-sample ", held out " held-out))
+                  held-out)
+              (-> (money-correct "overfit"
+                                 ($ "in-sample " in-sample " collapsed to "
+                                    held-out " out of sample"))
+                  |0|)))))
+
+  ; (c-round best) — one full round of improvement.
+  ;
+  ; Candidate, holdout, rewrite, measure — with a checkpoint written after each
+  ; phase so an interruption costs one phase rather than the round.
+  (~ c-round (best)
+    '(-> (money-checkpoint "ideas" "generating candidates")
+         (= spec (c-candidate)
+            (-> (money-checkpoint "backtest" "scoring against the holdout")
+                (= scored (c-survives spec)
+                   (% (n-better scored ,best)
+                      ; Better than the incumbent: make it the strategy, and
+                      ; rewrite the code that runs it to match.
+                      (-> (money-checkpoint "rewrite" "adopting a better candidate")
+                          (-> (w-rewrite "bin/strategy.py" spec ,best scored)
+                              scored))
+                      ; Not better: keep the incumbent, and remember why this
+                      ; one was not an improvement.
+                      (-> (money-correct "candidate"
+                                         ($ "scored " scored " against incumbent " ,best))
+                          ,best)))))))
+
+  ; (money-improve mandate) — the loop.
+  ;
+  ; Recursion through a gate, which is how iteration is written in this
+  ; language: the macro calls itself inside a `%`, and the gate is what makes it
+  ; terminate. Bounded also by the host's expansion budget, so a stopping
+  ; condition that never fires still cannot run forever.
+  ;
+  ; The order of the two stops matters. Diminishing returns is checked first
+  ; because it is the ordinary ending — a system that has finished improving
+  ; should exit saying so, not by tripping an overfitting alarm.
+  (~ money-improve (mandate)
+    '(= before (c-baseline)
+        (= after (c-round before)
+           (% (n-diminishing before after (c-threshold))
+              ; Done. The improvement has stopped paying for itself.
+              (-> (money-checkpoint "done" "diminishing returns — stopping")
+                  (c-report mandate before after "improvement fell below the threshold"))
+              ; Keep going, from the new baseline.
+              (money-improve mandate)))))
+
+  ; (c-baseline) — what the current strategy scores on the holdout.
+  ;
+  ; Read rather than assumed, every round. A baseline carried in a variable
+  ; would drift from what the code actually does the first time a rewrite
+  ; changed something it did not mean to.
+  (~ c-baseline ()
+    '(n-of
+       (m-do ($ "Run bin/benchmark.py against the current strategy in "
+                "bin/strategy.py over the held-out window. Report ONLY the net "
+                "Sharpe ratio as a bare number. If there is no strategy yet, "
+                "or the benchmark cannot run, report 0."))))
+
+  ; (c-report mandate before after why) — the account of what happened.
+  ;
+  ; Ends the run by writing down what a person needs in order to decide whether
+  ; any of this is worth continuing — including, explicitly, whether it ever
+  ; traded real money.
+  (~ c-report (mandate before after why)
+    '(m-do ($ "Write a final report to logs/report.md and print it.\n"
+              "Mandate this run: " ,mandate "\n"
+              "Stopped because: " ,why "\n"
+              "Held-out Sharpe at start: " ,before "\n"
+              "Held-out Sharpe at end: " ,after "\n"
+              "Include, from logs/ledger.jsonl and the git log: every strategy "
+              "tried, every rewrite kept, every rewrite reverted and why, and "
+              "the realised PnL if any orders were actually sent.\n"
+              "State plainly whether this system is worth running again. "
+              "If the held-out Sharpe did not improve, say that in the first "
+              "line — a report that buries a null result is worse than no "
+              "report.")))
+)

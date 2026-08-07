@@ -1,0 +1,91 @@
+; money/canon — the shared vocabulary, so nothing is spelled two ways.
+;
+; Structural: no prompt text of its own beyond the protocol wordings, and every
+; caller's working is a parameter. Importing it costs nothing.
+;
+; The one thing worth stating here: a judged 0/1 is how this system makes every
+; decision it cannot compute. The runtime requires `%` to receive exactly `0` or
+; `1` and diagnoses anything else, so the protocol wording is not politeness —
+; a gate whose condition rambles does not run either branch.
+(
+  ; (m-binary question) — turn any working into a 0/1 verdict.
+  ;
+  ; The question runs first; the protocol instruction reads its answer as
+  ; INPUT. Two firings: the question, then the reading.
+  (~ m-binary (question)
+    '(-> ,question
+         ($ "Read the text above as the answer to a yes/no question. "
+            "Return exactly one character: 1 for yes, 0 for no. "
+            "No explanation, no punctuation, nothing else.")))
+
+  ; (m-number question) — a bare number, for the numeric plane to read.
+  ;
+  ; The numeric plane cannot ask anything, so every quantity a model produces
+  ; enters through a crossing like this one.
+  (~ m-number (question)
+    '(-> ,question
+         ($ "Read the text above and return the single number it reports. "
+            "Digits, an optional minus sign, and an optional decimal point. "
+            "No units, no words, no thousands separators.")))
+
+  ; (m-judge criterion a b) — which of two workings is better on a criterion.
+  ;
+  ; A mediator over two branches: both run, then the criterion reads the pair.
+  ; This is how one strategy is preferred to another without either being
+  ; asked to grade itself.
+  (~ m-judge (criterion a b)
+    '([($ "Two results are given. " ,criterion
+          " Answer with the number of the better one, 1 or 2, and nothing else.")]
+      ,a ,b))
+
+  ; (m-quiet work) — run it, keep the answer, forget the deliberation.
+  ;
+  ; An imaginary space: everything inside runs against a snapshot of the record
+  ; that is discarded when the space closes, and only the answer crosses out.
+  ; Used wherever the system explores — six rejected ideas should not be six
+  ; things a later recall has to wade through.
+  ;
+  ; Free: `{A}` costs exactly what A costs.
+  (~ m-quiet (work)
+    '{,work})
+
+  ; (m-keep work) — run it and remember the answer beyond this run.
+  ;
+  ; A dream. The mark that an answer should survive the process, which is what
+  ; lets tomorrow's run recall today's finding rather than rediscover it.
+  (~ m-keep (work)
+    '(! ,work))
+
+  ; (m-recall topic) — what the record holds on a subject.
+  ;
+  ; Fires nothing and costs nothing. The system's memory of what it has already
+  ; tried, so it does not spend a model call re-proposing last week's idea.
+  (~ m-recall (topic)
+    '(? ,topic))
+
+  ; (m-do instruction) — work the repository through a tool-using agent.
+  ;
+  ; Every quoted prompt in a hosted run becomes an agent that can read files,
+  ; write them, and run commands in the launch directory. So "run the backtest
+  ; and report the Sharpe" is a prompt, not a shell escape.
+  ;
+  ; This matters more than it looks. The alternative — letting a program name a
+  ; command for the host to execute — would mean any text this system wrote
+  ; about itself could become a command it ran. A tool agent is bounded by the
+  ; host's authority gate and shows every action it took in the run trace;
+  ; a `sh:` seam would be bounded by nothing and show a string.
+  ;
+  ; Cost: one firing, which may itself be several tool calls.
+  (~ m-do (instruction)
+    '($ "You are working in this repository. " ,instruction
+        " Use your tools to actually do it — do not describe what you would "
+        "do. Report only the result, as data, with no preamble."))
+
+  ; (m-read path) — the contents of a file in the repository.
+  ;
+  ; `(&: …)` names a source and the host decides whether it may be read; Kaos
+  ; resolves it under the launch directory and refuses anything that climbs
+  ; out. Free: an obtain fires nothing.
+  (~ m-read (path)
+    '(&: ,path))
+)
