@@ -16,6 +16,34 @@
 ; the old belief and the new one would keep recalling whichever was written
 ; first. Superseding is how a corrected belief stays corrected.
 ;
+; ── what earns a `!`, and what does not ──────────────────────────────────
+;
+; The record is not free. It is what `?` searches, and it is what a `+` framing
+; puts into scope — so every line in it is paid for again by every later prompt
+; that recalls or frames with it. A dream is therefore a claim that a fact will
+; still be worth its tokens tomorrow, and most facts are not.
+;
+; Dreamed, because a later run is worse without them:
+;
+;   `money-learned`   a strategy survived its holdout, and what it scored.
+;   `money-correct`   a belief turned out false — superseding the old one.
+;   the final report  the account of what a whole run concluded.
+;
+; NOT dreamed, and each of these was a mistake that had to be removed:
+;
+;   checkpoints       operational. The phase lives in `state/phase`, which is
+;                     where a fact about the filesystem belongs. Dreaming it put
+;                     a phase name in the record every round.
+;   command output    a backtest answers with an exit status and a line of JSON.
+;                     That is a receipt, not evidence. It is fired inside `{}`
+;                     so it stays working, and the numbers it refers to are
+;                     obtained from disk exactly and for free.
+;   measured numbers  already on disk. `(&: …)` reads one without asking anyone,
+;                     so remembering the prose around it buys nothing.
+;
+; The test of a dream is simple: would the next run be worse without this line?
+; If the answer is "no, it would just read the file", it is not a dream.
+;
 ; ── why exploration is forgotten ─────────────────────────────────────────
 ;
 ; Idea generation happens inside `{}`. Six candidates cost six answers in the

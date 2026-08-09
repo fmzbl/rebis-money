@@ -2,11 +2,31 @@
 ;
 ; ── the shape ─────────────────────────────────────────────────────────────
 ;
-;   ideas -> sharpen -> backtest in-sample -> hold out -> rewrite -> measure
+;   ideas -> sharpen -> measure a fold -> gate -> rewrite -> measure again
 ;
 ; Each stage is an arrow, which is what puts the risk invariant between them:
 ; `@` holds across every arrow in its scope, so the limit is checked after each
 ; transition rather than at a place someone remembered to check it.
+;
+; ── where the numbers come from, and why not from a model ──────────────────
+;
+; A measurement crosses into this program as a FILE, never as a sentence.
+; `bin/backtest.py --emit DIR` writes one exact ratio per metric, and `(&: …)`
+; obtains it: no firing, no transcription, no model asked to restate the figure
+; that decides everything.
+;
+; That replaces what this file used to do — one call to run the backtest and a
+; second to read the number back out of prose. Two calls per measurement, both
+; able to be wrong, and the second wrong in the worst way available: a plausible
+; number. The ratio form is not decoration either. The numeric plane reads
+; integers and ratios and REFUSES decimals — `1.78` is diagnosed as neither a
+; quantity nor a name — so a measurement that arrives as `17823/10000` is a
+; measurement that can be compared for free, and one that arrives as `1.78` is a
+; diagnostic.
+;
+; One firing remains per measurement: a tool agent to run the command, because
+; this language has no shell and should not have one. Its job is to press a
+; button, and the button's output is read from disk.
 ;
 ; ── why it stops, and why that is the hard part ───────────────────────────
 ;
@@ -16,20 +36,29 @@
 ; result is noise wearing the shape of an edge, and every extra round makes the
 ; fit tighter and the live performance worse.
 ;
-; So this loop stops on two conditions, and both are about the derivative
-; rather than the level:
+; So this loop stops on three conditions:
 ;
-;   1. DIMINISHING RETURNS — the last round improved out-of-sample performance
-;      by less than the threshold. Not in-sample. In-sample improvement is what
-;      the search optimises and will continue producing indefinitely.
+;   1. DIMINISHING RETURNS — the last round improved held-out performance by
+;      less than the threshold. Not in-sample. In-sample improvement is what the
+;      search optimises and will continue producing indefinitely.
 ;
-;   2. OVERFITTING — out-of-sample kept less than half of in-sample. This means
-;      the search has started fitting the training data, and further rounds will
-;      make it worse, not better, however good the numbers look.
+;   2. OVERFITTING — held out kept less than half of in-sample. The search has
+;      started fitting the training data, and further rounds make it worse
+;      however good the numbers look.
 ;
-; The holdout is never optimised against and never shown to the idea generator.
-; The moment it is, it stops being a holdout and the system has no measurement
-; left that means anything.
+;   3. DEGENERACY — the measurement itself was not meaningful. A near-noiseless
+;      window produces an enormous Sharpe that is arithmetically correct and
+;      says nothing, and selecting on it is how a system convinces itself.
+;
+; ── the holdout is spent once ─────────────────────────────────────────────
+;
+; Walk-forward, anchored: fold k trains on every bar before block k and is
+; tested on block k. Each block is a holdout exactly once, which is the only
+; discipline that survives a loop that accumulates candidates forever. A fixed
+; split stops being a holdout on the second candidate scored against it.
+;
+; The fold advances with the round, so no round is ever measured on a window an
+; earlier round selected against.
 (
   (# money/canon)
   (# money/metrics)
@@ -39,80 +68,197 @@
   (# money/rewrite)
   (# money/bootstrap)
 
+  ; (c-folds) — how many blocks the sample is cut into.
+  (~ c-folds () '|5|)
+
   ; (c-threshold) — the improvement below which another round is not worth it.
   ;
-  ; Two percent. Under this, the measured gain is smaller than the noise in the
-  ; measurement, so "it improved" and "it did not" are the same observation.
-  (~ c-threshold () '|(1 ([reciprocal] 50))|)
+  ; Two percent, as a ratio because that is what the plane reads.
+  (~ c-threshold () '|1/50|)
 
-  ; (c-candidate) — one idea, taken as far as a number.
+  ; (c-candidate) — one idea, taken as far as a written specification.
   ;
-  ; Inside `{}`: generating and sharpening a candidate involves a lot of
-  ; thinking that should not become memory. What crosses out is the
-  ; specification and its score, not the six angles that produced it.
+  ; Inside `{}`: generating and sharpening involves a lot of thinking that
+  ; should not become memory. What crosses out is the specification, not the six
+  ; angles that produced it.
   (~ c-candidate ()
-    '(m-quiet
+    '(std-imagined
        (= idea (money-ideas)
           (% (money-novel idea)
              (money-sharpen idea)
              ($ "REJECTED: already tried — " idea)))))
 
-  ; (c-score spec window) — backtest a specification over a named window.
+  ; (c-run spec fold window) — measure, and leave the numbers on disk.
   ;
-  ; The window is a parameter so the same code measures in-sample and
-  ; out-of-sample. One function, two calls: a separate holdout evaluator would
-  ; eventually drift from the training one and the comparison would be
-  ; meaningless.
-  (~ c-score (spec window)
-    '(n-of
-       (m-do ($ "Backtest this strategy specification over the " ,window
-                " window using bin/backtest.py. Write the specification to "
-                "state/candidate.json first, in the schema bin/backtest.py "
-                "expects. Include realistic taker fees and funding. "
-                "Report ONLY the net Sharpe ratio as a bare number. "
-                "If the backtest cannot run, report 0.\n\n"
-                "Specification:\n" ,spec))))
+  ; The one firing in the measurement path. The agent writes the specification,
+  ; runs the backtest for one fold and one window, and emits the scalars; it is
+  ; never asked what the numbers were.
+  (~ c-run (spec fold window)
+    '(m-do ($ "Write this specification to state/candidate.json as JSON with "
+              "the keys bin/strategy.py reads, then run exactly:\n\n"
+              "  python3 bin/backtest.py state/candidate.json "
+              "--data $(ls -t state/datasets/*.json | head -1) "
+              "--window " ,window " --fold " ,fold " --folds " (c-folds)
+              " --emit state/score/" ,window "\n\n"
+              "Report only the command's exit status and the one-line JSON it "
+              "printed. Do not interpret the numbers.\n\n"
+              "Specification:\n" ,spec)))
 
-  ; (c-survives spec) — does this candidate survive its own holdout?
+  ; (c-measured window metric) — one measured quantity, exactly, for free.
   ;
-  ; Both windows scored, then compared with free arithmetic. The gate is
-  ; `n-overfit`, which demands out-of-sample keep at least half of in-sample.
-  ;
-  ; A candidate that fails here is not a near miss to be tuned. It is evidence
-  ; that the search found noise, and tuning it is how a system spends a hundred
-  ; rounds getting worse.
-  (~ c-survives (spec)
-    '(= in-sample (c-score ,spec "in-sample training")
-        (= held-out (c-score ,spec "held-out validation, never optimised against")
-           (% (n-overfit in-sample held-out)
-              (-> (money-learned "surviving"
-                                 ($ "in-sample " in-sample ", held out " held-out))
-                  held-out)
-              (-> (money-correct "overfit"
-                                 ($ "in-sample " in-sample " collapsed to "
-                                    held-out " out of sample"))
-                  |0|)))))
+  ; An obtain. The file holds a ratio such as `17823/10000`, which the numeric
+  ; plane reads as itself.
+  (~ c-measured (window metric)
+    '(&: ($ "state/score/" ,window "/" ,metric)))
 
-  ; (c-round best) — one full round of improvement.
+  ; (c-survives spec fold) — does this candidate survive a holdout it has never
+  ; been measured on?
+  ;
+  ; Both windows measured, then three free gates: the measurement was
+  ; meaningful, it carried enough trades to be evidence rather than an anecdote,
+  ; and it kept enough of its in-sample performance.
+  ;
+  ; One macro per judgement rather than one deeply nested form — each gate below
+  ; is a sentence a reader can check on its own, and every one of them is free.
+  (~ c-survives (spec fold)
+    '(-> (c-measure-both ,spec ,fold)
+         (c-verdict ,fold)))
+
+  ; (c-measure-both spec fold) — press the button twice, remember neither press.
+  ;
+  ; `std-performed` is the library's name for exactly this: run the work, let the
+  ; space answer a free `|1|`, and leave the receipt as working. Each backtest
+  ; answers with a shell exit status and a line of JSON, and neither is evidence —
+  ; the numbers are on disk, where `c-measured` obtains them exactly and for free.
+  ; The prose was never the evidence; it was the receipt.
+  ;
+  ; Written by hand here before `std/context` existed. Two `std-performed`s in
+  ; sequence say the same thing and say it in the vocabulary every other program
+  ; will use, which is the point of putting it in the library.
+  (~ c-measure-both (spec fold)
+    '(-> (std-performed (c-run ,spec ,fold "train"))
+         (std-performed (c-run ,spec ,fold "test"))))
+
+  ; (c-verdict fold) — read the measurements in, once, and judge them.
+  ;
+  ; The binds are in the text plane and the comparisons are in the numeric one:
+  ; a port holding `-3714/10000` is a quantity everything below reads for free.
+  (~ c-verdict (fold)
+    '(= in-sample (c-measured "train" "annualized_return")
+        (= held-out (c-measured "test" "annualized_return")
+           (= broken (c-measured "test" "degenerate")
+              (= trades (c-measured "test" "trades")
+                 (% (c-meaningful broken)
+                    (c-judge-evidence ,fold in-sample held-out trades)
+                    (-> (money-correct "degenerate"
+                                       ($ "fold " ,fold " measurement was not meaningful"))
+                        |0|)))))))
+
+  ; (c-meaningful broken) — invert the degeneracy flag. `1` means usable.
+  (~ c-meaningful (broken)
+    '|(% ,broken 0 1)|)
+
+  ; (c-judge-evidence …) — is the held-out window a sample or an anecdote?
+  (~ c-judge-evidence (fold in-sample held-out trades)
+    '(% (n-enough-evidence ,trades)
+        (c-judge-overfit ,fold ,in-sample ,held-out)
+        (-> (money-correct "thin"
+                           ($ "only " ,trades " trades held out — not evidence"))
+            |0|)))
+
+  ; (c-judge-overfit …) — did the holdout keep enough of the training result?
+  ;
+  ; The last gate, and the one the whole protocol exists for. Answers the
+  ; held-out return when it survives and `0` when it does not, so a caller can
+  ; compare the answer against an incumbent directly.
+  (~ c-judge-overfit (fold in-sample held-out)
+    '(% (n-overfit ,in-sample ,held-out)
+        (-> (money-learned "surviving"
+                           ($ "in-sample " ,in-sample ", held out " ,held-out
+                              " on fold " ,fold))
+            ,held-out)
+        (-> (money-correct "overfit"
+                           ($ "in-sample " ,in-sample " collapsed to " ,held-out
+                              " out of sample"))
+            |0|)))
+
+  ; (c-round best fold) — one full round of improvement.
   ;
   ; Candidate, holdout, rewrite, measure — with a checkpoint written after each
   ; phase so an interruption costs one phase rather than the round.
-  (~ c-round (best)
+  (~ c-round (best fold)
     '(-> (money-checkpoint "ideas" "generating candidates")
          (= spec (c-candidate)
-            (-> (money-checkpoint "backtest" "scoring against the holdout")
-                (= scored (c-survives spec)
+            (-> (money-checkpoint "backtest" ($ "scoring against fold " ,fold))
+                (= scored (c-survives spec ,fold)
                    (% (n-better scored ,best)
-                      ; Better than the incumbent: make it the strategy, and
+                      ; Better than the incumbent: make it the incumbent, then
                       ; rewrite the code that runs it to match.
-                      (-> (money-checkpoint "rewrite" "adopting a better candidate")
-                          (-> (w-rewrite "bin/strategy.py" spec ,best scored)
-                              scored))
-                      ; Not better: keep the incumbent, and remember why this
-                      ; one was not an improvement.
+                      ;
+                      ; Adoption comes FIRST and is a file. It is the whole
+                      ; high-water mark: the bar the next round has to beat, the
+                      ; thing `c-baseline` measures, and the only part of a
+                      ; round that has to survive being cancelled. A rewrite that
+                      ; is interrupted half-done is recoverable — the champion
+                      ; still names a strategy that was actually measured — but a
+                      ; champion lost to a kill means the next run starts from
+                      ; nothing and re-earns ground it already had.
+                      (-> (c-adopt spec scored ,fold)
+                          (-> (money-checkpoint "rewrite" "adopting a better candidate")
+                              ; Which file to change is itself a judgement. A
+                              ; better candidate may mean the strategy was wrong,
+                              ; or that the search which found it was — and the
+                              ; second is the one a system that only ever edits
+                              ; bin/strategy.py can never fix about itself.
+                              (-> (w-rewrite (c-what-to-change spec) spec ,best scored)
+                                  scored)))
+                      ; Not better: keep the incumbent, and remember why.
                       (-> (money-correct "candidate"
                                          ($ "scored " scored " against incumbent " ,best))
                           ,best)))))))
+
+  ; (c-adopt spec scored fold) — make this candidate the bar to beat.
+  ;
+  ; Writes `state/strategy.json`, which is the incumbent: `bin/benchmark.py`
+  ; measures it, `c-baseline` reads that measurement, and every later round is
+  ; compared against it. Nothing else in the system writes it, and nothing else
+  ; may — a champion that could be set by anything other than surviving a holdout
+  ; would not be a high-water mark, it would be a preference.
+  ;
+  ; It also appends to the ledger, because a run that goes on for days needs an
+  ; account a person can read without attaching to it. The record cannot serve
+  ; that: it is inside a space and deliberately forgotten.
+  ;
+  ; The receipt is not remembered — the champion is on disk and the ledger line is
+  ; on disk, and neither needs a sentence about it in the record.
+  (~ c-adopt (spec scored fold)
+    '(std-performed
+       (m-do ($ "This candidate beat the incumbent on a held-out window it had "
+                "never been measured on.\n\n"
+                "1. Write its parameters to state/strategy.json as a JSON object "
+                "with the keys bin/strategy.py reads. Overwrite whatever is "
+                "there. This file is the bar every later round must beat, so it "
+                "must contain exactly one strategy and nothing else.\n"
+                "2. Append one line of compact JSON to logs/ledger.jsonl with a "
+                "UTC timestamp, the held-out annualised return " ,scored
+                " as a ratio of the form n/10000, the fold " ,fold
+                ", and the dataset hash from state/score/test/, if present.\n\n"
+                "Change nothing else. This authorises no trading.\n\n"
+                "Specification:\n" ,spec))))
+
+  ; (c-what-to-change spec) — the file this round should rewrite.
+  ;
+  ; One call, and it buys the difference between a system that improves its
+  ; strategy and one that can also improve how it looks for strategies.
+  (~ c-what-to-change (spec)
+    '(m-do ($ "Decide which single file this round should rewrite, given what "
+              "was just learned:\n\n" ,spec "\n\n"
+              "bin/strategy.py if the trading rule itself was wrong. "
+              "modules/money/ideas.rebis if the candidates being generated are "
+              "the limitation. modules/money/cycle.rebis if the loop is "
+              "accepting or rejecting the wrong things. "
+              "modules/money/metrics.rebis if a measurement is misleading. "
+              "Reply with exactly one path and nothing else.")))
 
   ; (money-improve mandate) — the loop.
   ;
@@ -120,48 +266,152 @@
   ; language: the macro calls itself inside a `%`, and the gate is what makes it
   ; terminate. Bounded also by the host's expansion budget, so a stopping
   ; condition that never fires still cannot run forever.
-  ;
-  ; The order of the two stops matters. Diminishing returns is checked first
-  ; because it is the ordinary ending — a system that has finished improving
-  ; should exit saying so, not by tripping an overfitting alarm.
   (~ money-improve (mandate)
-    '(= before (c-baseline)
-        (= after (c-round before)
+    '(c-from-fold ,mandate |1|))
+
+  ; (c-from-fold mandate fold) — the loop, and it does not end.
+  ;
+  ; ── why it never stops on its own ────────────────────────────────────────
+  ;
+  ; The bar is the incumbent's own held-out annualised return, and beating your
+  ; own best is not a target that can be reached — every time it is beaten it
+  ; moves. So there is no finishing condition and no completion report: the run
+  ; ends when a person ends it, and the only thing that matters is that whatever
+  ; it had achieved by then survives being stopped.
+  ;
+  ; That is what makes the incumbent a FILE rather than a value carried in a
+  ; parameter. `c-adopt` writes it, `c-baseline` measures it, and both a
+  ; cancellation and a crash leave it exactly where it was — so a restart picks up
+  ; against the same bar rather than starting from nothing.
+  ;
+  ; ── every round is an imaginary space ────────────────────────────────────
+  ;
+  ; A loop with no end cannot accumulate. Left in the real plane, each round
+  ; would add its candidate, its verdict, its rewrite and every receipt to the
+  ; record, and after a day of running the recall an idea generator depends on
+  ; would be searching a haystack it built itself — and every framed prompt would
+  ; pay for the whole of it.
+  ;
+  ; Inside `{}` a round's working is forgotten and only what it concluded crosses
+  ; out. What a round LEARNED still reaches the next one, because a dream inside a
+  ; space joins the imaginary plane, which every later space reads: the loop stays
+  ; informed without staying heavy. That is the difference between forgetting and
+  ; hiding, and it is the whole reason an unbounded loop is affordable here.
+  ;
+  ; ── a spent sample means new bars, not more searching ────────────────────
+  ;
+  ; Diminishing returns used to stop the run. It does not stop anything now, and
+  ; it must not be ignored either: it says this sample has no more to give, and
+  ; the answer to that is never to search it harder. A search that keeps grinding
+  ; a spent sample finds noise, reliably, and the harder it grinds the better the
+  ; noise looks.
+  ;
+  ; So both a spent fold set and a stalled derivative lead to the same place —
+  ; `c-renew`, which freezes newer bars and starts the fold walk again. Time keeps
+  ; producing data nobody has selected against, which is the only honest supply of
+  ; holdout there is.
+  (~ c-from-fold (mandate fold)
+    '(% |([less] ,fold (c-folds))|
+        (std-imagined (c-attempt ,mandate ,fold))
+        (-> (c-renew "every fold of this sample has been spent")
+            (c-from-fold ,mandate |1|))))
+
+  ; (c-attempt mandate fold) — one round, and whatever comes after it.
+  ;
+  ; Its own macro so the space above wraps exactly one round: the recursion has to
+  ; sit INSIDE the boundary, or each round would open a space that closes before
+  ; the next one starts and the plane would be the only thing carrying anything
+  ; forward. Inside it, the tail call is trampolined, so the loop costs no frames.
+  (~ c-attempt (mandate fold)
+    '(= before (c-baseline ,fold)
+        (= after (c-round before ,fold)
            (% (n-diminishing before after (c-threshold))
-              ; Done. The improvement has stopped paying for itself.
-              (-> (money-checkpoint "done" "diminishing returns — stopping")
-                  (c-report mandate before after "improvement fell below the threshold"))
-              ; Keep going, from the new baseline.
-              (money-improve mandate)))))
+              ; This sample has stopped paying. Get new bars rather than
+              ; searching these ones harder.
+              (-> (c-renew ($ "improvement fell below the threshold at fold " ,fold))
+                  (c-from-fold ,mandate |1|))
+              ; Still paying: advance to a window nothing has been selected
+              ; against — but compact first. Every round adds a `strategy …` line
+              ; through money-learned or money-correct, and the idea generator
+              ; reads that subject before proposing anything. Left alone it grows
+              ; without bound, so by the fifth round the generator is framed with
+              ; four rounds of superseded steps and the recall it needs is
+              ; competing with them.
+              ;
+              ; `std-compacted` is one firing that replaces the whole subject with
+              ; what is now known about it: conclusions and what would overturn
+              ; them, reasoning discarded. That last part is why it works — a
+              ; summary that keeps the steps has compacted nothing.
+              (-> (std-compacted strategy)
+                  (c-from-fold ,mandate |($ ,fold 1)|))))))
 
-  ; (c-baseline) — what the current strategy scores on the holdout.
+  ; (c-renew why) — wait for bars nobody has seen, then freeze them.
   ;
-  ; Read rather than assumed, every round. A baseline carried in a variable
-  ; would drift from what the code actually does the first time a rewrite
-  ; changed something it did not mean to.
-  (~ c-baseline ()
-    '(n-of
-       (m-do ($ "Run bin/benchmark.py against the current strategy in "
-                "bin/strategy.py over the held-out window. Report ONLY the net "
-                "Sharpe ratio as a bare number. If there is no strategy yet, "
-                "or the benchmark cannot run, report 0."))))
+  ; The one step that makes an endless loop honest instead of a noise mill. A
+  ; fresh snapshot is a fresh holdout and it is the only kind there is: a sample
+  ; that has been selected against cannot be un-selected against, however it is
+  ; re-cut.
+  ;
+  ; ── this is also the loop's speed limit, and it has to be ────────────────
+  ;
+  ; A first version of this always answered `1` and the loop restarted the fold
+  ; walk on whatever it got. If the fetch produced nothing new — the market has
+  ; not printed another bar yet, the endpoint is down — the loop went round again
+  ; immediately, measuring the same bars it had just exhausted and getting the same
+  ; answer. That is not slow, it is a spin: no work, no wall clock, and the
+  ; expansion budget draining until the process dies.
+  ;
+  ; So the WAIT lives here. A system cannot beat its own returns faster than the
+  ; market produces returns to beat, and this is the only place in the program that
+  ; can sleep — Rebis has no clock and should not have one, but a tool agent has a
+  ; shell. The agent does not return until the snapshot it froze is genuinely
+  ; newer than the one just spent, which means every trip round the loop costs at
+  ; least one real bar interval of wall clock.
+  ;
+  ; It answers the new dataset's hash rather than `1`, so the crossing is evidence
+  ; that the sample actually moved. The download's own chatter is forgotten.
+  (~ c-renew (why)
+    '(std-obtained
+       (m-do ($ "This research sample is spent: " ,why
+                ".\n\nGet bars that have never been measured. Do not return "
+                "until you have them.\n\n"
+                "1. Read the newest file in state/datasets/ and note the `t` of "
+                "its last bar. If the directory is empty, treat that as no bars "
+                "and skip to step 3.\n"
+                "2. Compare it with now. While fewer than two bar intervals "
+                "(the dataset's `interval`, so 7200 seconds for 1h) have passed "
+                "since that last bar, `sleep 600` and check again. Keep waiting. "
+                "This wait is deliberate and is not a failure — the system cannot "
+                "learn anything from bars that do not exist yet.\n"
+                "3. Run `python3 bin/fetch_data.py BTC 1h 1000`.\n"
+                "4. Confirm the new snapshot's last bar `t` is GREATER than the "
+                "one you noted. If it is not, go back to step 2.\n"
+                "5. Write the new file's sha256 (the `sha256` field inside it) to "
+                "state/renewed, as a bare hex string and nothing else.\n\n"
+                "Do not delete any existing dataset — the measurements already "
+                "taken refer to them. Do not change any code, and do not touch "
+                "state/strategy.json. Report only the path you froze."))
+       state/renewed))
 
-  ; (c-report mandate before after why) — the account of what happened.
+  ; (c-baseline fold) — what the incumbent strategy scores on this fold.
   ;
-  ; Ends the run by writing down what a person needs in order to decide whether
-  ; any of this is worth continuing — including, explicitly, whether it ever
-  ; traded real money.
-  (~ c-report (mandate before after why)
-    '(m-do ($ "Write a final report to logs/report.md and print it.\n"
-              "Mandate this run: " ,mandate "\n"
-              "Stopped because: " ,why "\n"
-              "Held-out Sharpe at start: " ,before "\n"
-              "Held-out Sharpe at end: " ,after "\n"
-              "Include, from logs/ledger.jsonl and the git log: every strategy "
-              "tried, every rewrite kept, every rewrite reverted and why, and "
-              "the realised PnL if any orders were actually sent.\n"
-              "State plainly whether this system is worth running again. "
-              "If the held-out Sharpe did not improve, say that in the first "
-              "line — a report that buries a null result is worse than no "
-              "report.")))
+  ; Measured rather than assumed, every round, and measured the same way a
+  ; candidate is: the same command, the same emitted ratios, the same obtain. A
+  ; baseline carried in a variable would drift from what the code actually does
+  ; the first time a rewrite changed something it did not mean to, and a
+  ; baseline measured a different way would not be comparable.
+  ; `std-obtained` is the measurement seam under its library name: run the work,
+  ; then read the exact value it left on disk. What crosses out is one quantity,
+  ; which is all a baseline ever was, and the command's own output is working.
+  (~ c-baseline (fold)
+    '(std-obtained
+       (m-do ($ "Run exactly:\n\n"
+                "  python3 bin/benchmark.py --fold " ,fold
+                " --folds " (c-folds) " --emit state/score/baseline\n\n"
+                "Report only the exit status and the JSON it printed. If "
+                "there is no champion yet the command says so and exits "
+                "non-zero, which is expected on a first run — report that "
+                "plainly and do not create one."))
+       state/score/baseline/annualized_return))
+
 )

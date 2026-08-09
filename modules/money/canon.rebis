@@ -8,6 +8,14 @@
 ; `1` and diagnoses anything else, so the protocol wording is not politeness —
 ; a gate whose condition rambles does not run either branch.
 (
+  ; `std/context` brings the record-budget vocabulary — std-performed for a
+  ; receipt that must not become evidence, std-obtained for a value that must not
+  ; arrive as prose, std-compacted for a subject that has accumulated. It imports
+  ; `std/canon`, and `std/imaginary` supplies std-imagined, which replaced this
+  ; module's own `m-quiet`.
+  (# std/context)
+  (# std/imaginary)
+
   ; (m-binary question) — turn any working into a 0/1 verdict.
   ;
   ; The question runs first; the protocol instruction reads its answer as
@@ -38,17 +46,6 @@
           " Answer with the number of the better one, 1 or 2, and nothing else.")]
       ,a ,b))
 
-  ; (m-quiet work) — run it, keep the answer, forget the deliberation.
-  ;
-  ; An imaginary space: everything inside runs against a snapshot of the record
-  ; that is discarded when the space closes, and only the answer crosses out.
-  ; Used wherever the system explores — six rejected ideas should not be six
-  ; things a later recall has to wade through.
-  ;
-  ; Free: `{A}` costs exactly what A costs.
-  (~ m-quiet (work)
-    '{,work})
-
   ; (m-keep work) — run it and remember the answer beyond this run.
   ;
   ; A dream. The mark that an answer should survive the process, which is what
@@ -76,10 +73,42 @@
   ; a `sh:` seam would be bounded by nothing and show a string.
   ;
   ; Cost: one firing, which may itself be several tool calls.
+  ; A step must always ANSWER, even when it fails.
+  ;
+  ; A declined value in Rebis is contagious — every form that touches one
+  ; declines with it, so nothing downstream can test whether this worked:
+  ;
+  ;   (= r (&) ([same] r ""))   -> nothing     the comparison declined
+  ;   (= r (&) ($ "[" r "]"))   -> nothing     concatenation declined
+  ;
+  ; That rules out catching a failure in the language, including by spending a
+  ; model call on a judge: the judge's prompt is built from the dead value and
+  ; never fires. So the only defence is not to produce a decline. An agent that
+  ; cannot do the work says so in words, and the words are an answer that `%`
+  ; and the memory macros can still work with.
+  ;
+  ; It does not cover a turn that never returns. A timeout has nothing to
+  ; report and declines regardless — that failure is the supervisor's (run.sh),
+  ; which re-runs from the last checkpoint.
   (~ m-do (instruction)
     '($ "You are working in this repository. " ,instruction
         " Use your tools to actually do it — do not describe what you would "
-        "do. Report only the result, as data, with no preamble."))
+        "do. Report only the result, as data, with no preamble."
+        " If you cannot complete this at all, do not stop silently and do not "
+        "return nothing: reply with the single word FAILED followed by one "
+        "sentence saying what blocked you. A stated failure is usable; an "
+        "absent answer is not."))
+
+  ; (m-worked answer) — did that step produce something usable? 0 or 1.
+  ;
+  ; Free: the numeric plane fires nothing. It reads the sentinel `m-do`
+  ; guarantees rather than inspecting the value's presence, because presence is
+  ; exactly what cannot be inspected.
+  (~ m-worked (answer)
+    '(% ($ "Answer 1 if this reports work that was completed, or 0 if it "
+           "reports a failure or refusal. Reply with only the digit.\n\n"
+           ,answer)
+        |1| |0|))
 
   ; (m-read path) — the contents of a file in the repository.
   ;

@@ -19,6 +19,46 @@
 (
   (# money/canon)
 
+  ; (money-preflight) — the machine, before any research happens.
+  ;
+  ; This was a shell script. It should not have been: "is the tree clean, is the
+  ; code intact, is there data" are preconditions of the run, and a run's
+  ; preconditions belong to the run rather than to whatever launched it. A
+  ; wrapper that checked them meant the program could not be started any other
+  ; way without silently skipping them.
+  ;
+  ; The clean-tree check is the one that matters, and it is not tidiness.
+  ; `money/rewrite` undoes a bad rewrite with `git checkout -- .` and
+  ; `git clean -fd bin modules`, which is correct for a change this system made
+  ; and destructive for a change a person made. It cannot tell them apart, so
+  ; the precondition is that there is nothing of anyone else's to lose.
+  ;
+  ; Cost: one firing. It refuses rather than repairing, because every failure it
+  ; can see is one where guessing is worse than stopping.
+  (~ money-preflight ()
+    '(m-do ($ "Prepare this repository to run. Refuse rather than guess.\n"
+              "1. Run `git status --porcelain --untracked-files=no`. If it "
+              "prints ANY line, stop immediately and report `REFUSED: "
+              "uncommitted changes` and the file names. This system reverts a "
+              "bad rewrite with `git checkout -- .`, which would discard them.\n"
+              "2. Run `python3 bin/healthcheck.py`. If it exits non-zero, "
+              "report `BROKEN: ` and its output.\n"
+              "3. List state/datasets/. If it holds no .json file, run "
+              "`python3 bin/fetch_data.py BTC 1h 1000` to freeze one, and "
+              "report `BROKEN: ` and the error if that fails.\n"
+              "Do nothing else. Do not backtest, edit code, or write state.\n"
+              "Answer with exactly one line, IN YOUR REPLY — do not write it to "
+              "any file, do not append it to a source file, and do not create "
+              "one: `READY`, or `REFUSED: …`, or `BROKEN: …`. Observed failure: "
+              "an agent given this instruction appended the word READY to the "
+              "end of main.rebis, which is the program it was checking.")))
+
+  ; (money-may-start report) — did preflight say READY? 0 or 1.
+  (~ money-may-start (report)
+    '(m-binary ($ ,report
+                  "\n\nDoes the line above say READY, as opposed to REFUSED or "
+                  "BROKEN?")))
+
   ; (money-heal) — make the repository runnable, or say why it is not.
   ;
   ; Every check is a thing that has actually broken a run of this system:
@@ -81,13 +121,21 @@
   ; (money-checkpoint phase note) — record where we are, before going on.
   ;
   ; Written by each phase as it completes, which is what makes the next run's
-  ; resume meaningful. A dream as well as a file: the file is how the next
-  ; process finds it, the dream is how a later flashback recalls it.
+  ; resume meaningful.
+  ;
+  ; A file, and deliberately NOT a dream. It used to be both, and the `!` was
+  ; wrong: a checkpoint is operational, not a finding. Dreaming it put "ideas",
+  ; "backtest", "rewrite" into the record on every round of every run, so a
+  ; flashback on a strategy subject came back carrying a pile of phase names, and
+  ; every prompt that framed itself with recalled context paid for them.
+  ;
+  ; `!` is for what a later run should still know. The phase this run reached is
+  ; not that — the next run reads it from `state/phase`, which is where a fact
+  ; about the filesystem belongs.
   (~ money-checkpoint (phase note)
-    '(m-keep
-       (m-do ($ "Write exactly this word to state/phase, replacing whatever is "
-                "there: " ,phase
-                ". Then append one timestamped line to logs/progress.log "
-                "recording: " ,note
-                ". Report only the word you wrote."))))
+    '(m-do ($ "Write exactly this word to state/phase, replacing whatever is "
+              "there: " ,phase
+              ". Then append one timestamped line to logs/progress.log "
+              "recording: " ,note
+              ". Report only the word you wrote.")))
 )

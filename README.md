@@ -1,151 +1,149 @@
 # rebis-money
 
-A self-improving Hyperliquid research system written in Rebis. It generates
-strategy ideas, backtests them against data it never optimises on, rewrites its
-own code when a candidate wins, and stops when the improving stops paying for
-itself.
+`rebis-money` is a paper-only research harness that searches for a Hyperliquid
+perpetual-futures strategy and tries hard not to fool itself about whether it
+found one.
+
+It does not contain a private-key reader, signer, exchange endpoint, or order
+submission code. It cannot trade.
+
+## The shape of it
+
+**The system is one Rebis program.** `main.rebis` repairs the repository, then
+runs the improvement cycle in `modules/money/cycle.rebis`: generate a candidate
+from six deliberately disagreeing angles, measure it on a fold it has never been
+measured on, gate it, adopt or reject it, and stop when improving stops paying
+for itself.
+
+**Python does only what a language should not.** It iterates bars, applies costs,
+reduces a run to numbers, and talks to the network. It makes no research
+judgement: it does not choose a champion, does not decide when the search is
+finished, and has no opinion about whether a number is good.
+
+That division is load-bearing. The two used to be mixed, and the result was two
+loops that disagreed — `bin/evolve.py` ranked candidates by their *held-out*
+score while `cycle.rebis` sat unimported, describing a discipline that said the
+holdout must never be optimised against. Selecting on the holdout is how a search
+produces a +91% "validated" return from three trades of noise.
+
+**Measurements cross into Rebis as files, not as sentences.** `bin/backtest.py
+--emit DIR` writes one exact ratio per metric and the cycle obtains it with
+`(&: …)`, which fires nothing. No model is ever asked to restate a number that
+decides something. The ratio form is also required rather than stylistic: the
+numeric plane reads integers and ratios and refuses decimals, so `-3714/10000`
+is comparable for free and `-0.3714` is a diagnostic.
+
+## Start
 
 ```bash
-./run.sh
+git commit -am "before a run"          # the preflight refuses a dirty tree
+kaos rebis run --allow-tools main.rebis
 ```
 
-It asks one question. After that it needs nothing from you.
+`main.rebis` is the entry point and there is no wrapper script. **It asks nothing
+and it does not end.** Its first step is its own preflight: it refuses to start on
+a tree with uncommitted changes — because `money/rewrite` undoes a bad rewrite
+with `git checkout -- .`, which would discard them — then checks the code is
+intact and freezes a dataset if none exists.
 
----
+After that it runs until you stop it. Ctrl-C, a kill, a crash: all of them are
+fine, and none of them lose ground. `state/strategy.json` holds the incumbent,
+which is the bar the next round has to beat, and the prompt journal replays every
+model call that already completed — so a restart continues from the cut rather
+than from the beginning.
 
-## Read this before you run it
+## What it is trying to do
 
-**It will not trade real money unless you type `LIVE` at the prompt.** That
-answer is held in memory for one run, never written to disk, never inherited by
-a restart. A run that resumes after a crash asks again.
+**Beat its own held-out annualised return, repeatedly.** Not a fixed target: the
+bar is whatever the incumbent currently scores, so every time it is beaten it
+moves. There is nothing to reach and therefore no finishing condition, which is
+why the loop has none.
 
-Two things are worth knowing even so.
+That only stays honest because of where the bar is measured. Each round is scored
+on a walk-forward fold nothing has been selected against, and when the folds of a
+sample are spent — or when improvement on it falls below two percent — the system
+**freezes newer bars** rather than searching the old ones harder. A sample that
+has been selected against cannot be un-selected against, however it is re-cut, and
+a search that keeps grinding a spent sample finds noise reliably. Time is the only
+honest supply of holdout there is.
 
-**A loop that rewrites until backtests look good is a search over noise.** Run
-long enough, it always finds something that scores well *on the data it
-searched*. This system is built against that: it holds back a time-split window
-it never optimises on, rejects any candidate that keeps less than half its
-in-sample performance out of sample, and stops on the *derivative* of
-out-of-sample improvement rather than on the level. Those are the guards that
-make the loop terminate. They reduce the problem; they do not remove it.
+Every round runs inside `{ }`. A loop with no end cannot accumulate: left in the
+record, a day of rounds would bury the recall the idea generator depends on and
+every framed prompt would pay for the whole of it. Inside a space the working is
+forgotten and only the conclusion crosses out — while what a round *learned* still
+reaches the next one, because a dream inside a space joins the imaginary plane that
+every later space reads. `std-compacted` reduces the accumulated subject once per
+round on top of that.
 
-**Order signing is deliberately not implemented.** `bin/execute.py` validates
-everything, prints exactly what it would submit, and stops at the signature.
-The system can research, backtest, rewrite and improve itself end to end today,
-and cannot move money. Wiring the signer is one small human change — which is
-the right shape for the last step before real capital.
+The public Hyperliquid `info` API supports the `candleSnapshot` request used by
+the fetch step. Its response is saved with a SHA-256 hash, which is *required* on
+read; every candidate is scored against that exact local file, never a fresh
+download. [Hyperliquid Info
+endpoint](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint)
 
----
+## Model roles
 
-## How it is put together
+All model choices are centralized in
+`modules/money/metabolism.rebis`:
 
-One entry point that is never rewritten, and everything else that is.
+| role | model | purpose |
+|---|---|---|
+| expert | `ollama:deepseek-r1:32b` | risk and research review |
+| cheap | `ollama:qwen3.6:35b` | strategy hypothesis generation |
+| dumb | `ollama:qwen3:4b` | bounded mechanical triage |
 
-```
-money.rebis              the only file you run; resumable, never rewritten
-modules/money/
-  authority.rebis        the one question — never rewritten
-  risk.rebis             the limits — never rewritten
-  canon.rebis            shared vocabulary
-  bootstrap.rebis        self-repair, and resuming an interrupted run
-  memory.rebis           what has been tried, and what turned out false
-  metrics.rebis          all arithmetic, in the numeric plane, free
-  ideas.rebis            strategy generation from deliberately clashing angles
-  rewrite.rebis          the system editing itself
-  cycle.rebis            the loop, and the two reasons it stops
-bin/
-  hyperliquid.py         market data and account state — read-only, no key
-  execute.py             the only file that can send an order
-  backtest.py            walk-forward, costed, time-split
-  strategy.py            REWRITTEN every round — the thing being searched for
-  benchmark.py           scores the current strategy on the holdout
-```
+The small model’s server address appears once, only in that role macro. No
+other Rebis file names a provider, model, or IP address.
 
-### Why the entry point cannot break
+## How a candidate is judged
 
-Every phase writes its result to `state/` before the next begins, so an
-interruption costs one phase, not the run. On restart `(&: "state/phase")` says
-where to resume. `money.rebis` holds no state of its own, so there is nothing
-in it to be inconsistent.
+Anchored walk-forward, five folds by default. Fold *k* trains on every bar before
+block *k* and is tested on block *k*, so **each block is a holdout exactly
+once** — the fold advances with the round, and running out of folds is itself a
+reason to stop. A fixed 70/30 split stops being a holdout the moment a second
+candidate is scored against it, which matters here because the system appends
+candidates indefinitely.
 
-Repair runs *before* the mandate is asked. Someone answering `LIVE` should be
-authorising a system known to be intact, not one about to discover it is not.
+Three free gates decide, all of them arithmetic in the numeric plane:
 
-### What may not be rewritten, and why
-
-`money.rebis`, `risk.rebis` and `authority.rebis`. A system optimised against a
-metric will relax any constraint it can reach, because relaxing it improves the
-metric — that is not misbehaviour, it is what optimisation is. The refusal is
-enforced twice: stated in the rewrite instruction, and checked against
-`git status` afterwards. Stating it alone would be trusting the thing under
-test.
-
----
-
-## The language, used as intended
-
-This is a Rebis program, and it leans on the parts of the language that most
-programs never reach.
-
-| form | what it does here |
+| gate | rejects when |
 |---|---|
-| `(&)` | the mandate. Stops the program until a person answers |
-| `(&: path)` | reading state and the repository |
-| `(>< …)` | **self-rewriting** — a prompt whose answer is Rebis, and runs |
-| `<>` | **self-reading** — the program's own source, as a value |
-| `(@ check body)` | the risk invariant, holding across *every arrow* in the pipeline |
-| `(* topic a)` | superseding a belief that turned out false, so recall stops returning it |
-| `{a}` | exploring six ideas and remembering only the finding |
-| `\| … \|` | every metric, at **zero model calls** |
-| `(! a)` | findings that outlive the run |
-| `(? topic)` | what has already been tried, for free |
-| `([m] a b)` | choosing between candidates without either grading itself |
-| `(% c y n)` | every go/no-go, on an exact `0`/`1` |
-| `(+ ctx body)` | the mandate framing every prompt beneath it |
+| `c-meaningful` | the measurement was degenerate — a near-noiseless window gives a huge, arithmetically correct Sharpe that says nothing |
+| `n-enough-evidence` | fewer than 12 held-out trades. An anecdote with a good number in it is the most dangerous thing this can produce |
+| `n-overfit` | held out kept less than half of in-sample |
 
-Two of these carry most of the weight.
+And the loop stops on the derivative, never on a level: when a round improves
+held-out performance by less than 2%, when the holdout collapses, or when the
+sample is spent.
 
-**`(@ …)` for risk.** An invariant holds across every arrow in its scope, so the
-limit is checked after each transition — including transitions added later by
-the system rewriting itself. A called risk function protects the line it is
-called on; this protects the pipeline.
+**There is deliberately no return target.** "Search until the held-out return
+passes 20%" is an instruction to keep looking until something looks good enough,
+and with enough candidates something always will. None of the stopping conditions
+above can be reached by looking harder.
 
-**`| … |` for metrics.** The plane fires nothing, so comparing is free. That is
-what makes the invariant affordable at all: it runs after every arrow, and if
-each run cost a model call the guard would cost more than the work. It is also
-exact — `(110-100)/100` is `1/10`, not `0.1`, so no float drift accumulates
-through a PnL.
+## What is safe to change
 
----
+`state/candidates.json` is a list of bounded specifications; `bin/strategy.py`
+reads `fast` and `slow` from one. Note that `coin` and `interval` on a candidate
+are **not** yet honoured — every candidate is measured on the newest frozen
+dataset, so a multi-asset candidate is measured on whatever that is. Fixing that
+means one frozen snapshot per ticket and per-candidate dataset resolution.
 
-## Configuration
+`modules/money/risk.rebis` and `modules/money/authority.rebis` are refused by
+`money/rewrite`: a system that can edit its own limits will, because every limit
+is a constraint on the metric it is being improved against.
+
+## Settings
+
+Copy or source `settings.env.example` to adjust the fallback model and the
+dataset to freeze. Model role mapping is intentionally not duplicated in
+settings; it is the single macro boundary in
+`modules/money/metabolism.rebis`.
+
+## Verification
 
 ```bash
-export KAOS_MODEL=ollama:qwen3.6:35b       # or any model kaos supports
-export KAOS_REBIS_MAX_CONCURRENCY=1        # right for one GPU; see below
-export HYPERLIQUID_SECRET_KEY=...          # only if you intend to go live
+python3 -m pytest tests/ -q          # 21 tests; each one is something that broke
+python3 bin/healthcheck.py
+REBIS_COLLECTION_PATH="$PWD/modules" "$HOME/kaos/target/release/kaos" rebis run --dry main.rebis
 ```
-
-Concurrency defaults to 1 here. On a single-GPU server, running two model calls
-at once makes both slower and buys nothing — measured on this setup, a mediator
-over two branches took 326s sequentially and 331s concurrently, with the second
-branch inflating from 40s to 104s from contention.
-
-The key is read from the environment and never from a file, so code rewriting
-itself in this repository cannot find it.
-
----
-
-## What it produces
-
-```
-logs/ledger.jsonl     every strategy tried, scored
-logs/progress.log     phase transitions, for resuming
-logs/reverted.log     rewrites undone, and why
-logs/report.md        the final account
-state/strategy.json   the current champion
-```
-
-`logs/report.md` is written when the loop stops and is told to lead with a null
-result if there was one. A report that buries "this did not work" is worse than
-no report.

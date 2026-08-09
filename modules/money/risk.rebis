@@ -35,10 +35,10 @@
   ; improves every metric it is measured on.
 
   ; (r-max-position-fraction) — most of the account one position may use.
-  (~ r-max-position-fraction () '|(1 ([reciprocal] 10))|)
+  (~ r-max-position-fraction () '|1/10|)
 
   ; (r-max-drawdown) — stop everything past this loss from the high water mark.
-  (~ r-max-drawdown () '|(3 ([reciprocal] 20))|)
+  (~ r-max-drawdown () '|3/20|)
 
   ; (r-max-leverage) — a perpetual will offer far more than this.
   (~ r-max-leverage () '|3|)
@@ -49,33 +49,85 @@
   ; this system's edge is an estimate from a backtest of a strategy it invented,
   ; which is the least reliable kind of estimate there is. Over-betting a
   ; mis-estimated edge does not reduce the return, it removes the account.
-  (~ r-kelly-fraction () '|(1 ([reciprocal] 4))|)
+  (~ r-kelly-fraction () '|1/4|)
 
   ; (money-within-limits) — the invariant itself.
   ;
-  ; Runs after every arrow in the guarded pipeline. Reads the live account
-  ; state, compares it against the ceilings above, and answers 0 or 1.
+  ; Runs after every arrow in the guarded pipeline: reads the account, compares
+  ; it against the ceilings above, and answers 0 or 1.
   ;
-  ; Cost: one firing per arrow to read the state, then free arithmetic. The
-  ; reading has to be a firing because the numbers come from outside; the
-  ; deciding does not, and is not.
+  ; ── this is the most-executed form in the system ────────────────────────
+  ;
+  ; There are fifteen arrows in the cycle, so whatever this costs is paid fifteen
+  ; times a round — which makes it the one place where an extra firing or an
+  ; extra line of record actually matters.
+  ;
+  ; It used to cost two firings: one to read four numbers into a sentence, and a
+  ; second asking a model whether those numbers breached the limits. Thirty model
+  ; calls a round, sixty lines of record, and a comment above it claiming one.
+  ; Worse, the second call was a model doing arithmetic — the exact thing this
+  ; module's own header says not to do, because it is occasionally wrong in a
+  ; direction nobody can predict.
+  ;
+  ; Now it is one firing and free arithmetic. The reading writes four ratios to
+  ; `state/account/`, the same seam a measurement crosses on, and the comparison
+  ; happens in the numeric plane where it costs nothing and cannot be wrong.
+  ; Inside `{}`, so the reading's own receipt is working and only the 0/1 verdict
+  ; crosses out — an invariant that ran fifteen times a round and left fifteen
+  ; account dumps behind it would bury every finding in the record.
   (~ money-within-limits ()
-    '(-> (m-do ($ "Read state/account.json, which bin/hyperliquid.py writes. "
-                  "Report exactly four numbers separated by single spaces and "
-                  "nothing else: equity, peak_equity, largest_position_notional, "
-                  "current_leverage. If the file is missing or unreadable, "
-                  "report `0 0 0 0` — a system that cannot see its own account "
-                  "must not be allowed to continue."))
-         ($ "Four numbers were given: equity, peak equity, largest position "
-            "notional, current leverage.\n"
-            "Answer 0 if ANY of these is true:\n"
-            "  - equity is 0 (the account could not be read)\n"
-            "  - (peak - equity) / peak exceeds " (r-max-drawdown) "\n"
-            "  - position notional / equity exceeds " (r-max-position-fraction) "\n"
-            "  - leverage exceeds " (r-max-leverage) "\n"
-            "Otherwise answer 1.\n"
-            "Return exactly one character, 0 or 1. When a number is missing or "
-            "unparseable, answer 0 — an unreadable limit is a breached one.")))
+    '(std-imagined
+       (-> (m-do ($ "The MANDATE line in your context says whether this run "
+                    "trades real money.\n\n"
+                    "Write exactly four files, each containing one number as a "
+                    "bare ratio of the form n/10000 and nothing else — no JSON, "
+                    "no words, no newline needed:\n"
+                    "  state/account/equity\n"
+                    "  state/account/peak_equity\n"
+                    "  state/account/position_notional\n"
+                    "  state/account/leverage\n\n"
+                    "If the mandate is anything other than LIVE, there is no "
+                    "account and no positions: write 10000/10000, 10000/10000, "
+                    "0/10000, 0/10000 and read nothing. A paper run has nothing "
+                    "that could breach a limit, and refusing it would mean this "
+                    "system could only ever run with real money at stake — the "
+                    "opposite of what these limits are for.\n\n"
+                    "Only when the mandate is LIVE: read state/account.json, "
+                    "which bin/hyperliquid.py writes, and convert its equity, "
+                    "peak equity, largest position notional and current leverage "
+                    "to that ratio form. If the file is missing or unreadable, "
+                    "write 0/10000 to all four — a system that cannot see its "
+                    "own account must not be allowed to continue.\n\n"
+                    "Report only the word DONE."))
+           (r-limits-hold))))
+
+  ; (r-limits-hold) — the four readings, judged for free.
+  ;
+  ; Every comparison below is arithmetic in the numeric plane. A risk limit
+  ; enforced by asking a model whether the risk is acceptable would cost a call
+  ; per arrow and be wrong occasionally; this cannot be either.
+  (~ r-limits-hold ()
+    '(= equity (&: "state/account/equity")
+        (= peak (&: "state/account/peak_equity")
+           (= notional (&: "state/account/position_notional")
+              (= leverage (&: "state/account/leverage")
+                 (r-verdict equity peak notional leverage))))))
+
+  ; (r-verdict equity peak notional leverage) — 0 or 1, and free.
+  ;
+  ; Fails closed at the top: an equity of zero means the account could not be
+  ; read, and an unreadable limit is a breached one. A paper run writes an equity
+  ; of one, which is not an unreadable account — it is a run with nothing at
+  ; stake, and it passes.
+  (~ r-verdict (equity peak notional leverage)
+    '|(% ([same] ,equity 0)
+         0
+         (% ([more] (n-drawdown ,peak ,equity) (r-max-drawdown))
+            0
+            (% ([more] ([product] ,notional ([reciprocal] ,equity))
+                       (r-max-position-fraction))
+               0
+               (% ([more] ,leverage (r-max-leverage)) 0 1))))|)
 
   ; (r-size edge odds equity) — how large a position this edge justifies.
   ;

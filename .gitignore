@@ -1,8 +1,17 @@
 # Live state and output. The system rewrites its code, which is committed; its
 # state is not, so a `git checkout -- .` revert of a bad rewrite cannot also
 # roll back the account or lose the ledger.
-state/account.json
-state/mandate
-state/phase
+# Nothing under state/ is tracked, and that is load-bearing rather than tidy.
+# `money/rewrite` undoes a bad rewrite with `git checkout -- .`, which restores
+# every TRACKED file — so a tracked champion would be rolled back by the very
+# operation meant to protect the run from a bad rewrite, losing the high-water
+# mark at the exact moment the system was defending it. `state/strategy.json` and
+# `state/candidate.json` were tracked and are now not.
+#
+# Datasets are excluded for a second reason: the loop renews them forever, so
+# committing them grows the repository without bound. They are reproducible by
+# content hash, and every measurement records the hash it used.
+state/
+reports/
 logs/
 __pycache__/

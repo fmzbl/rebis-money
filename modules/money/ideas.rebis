@@ -52,7 +52,7 @@
   ; Cost: six firings plus one mediation. Wrapped so none of the six pollutes
   ; the record.
   (~ money-ideas ()
-    '(m-quiet
+    '(std-imagined
        ([($ "Six strategy proposals are given. Choose the ONE most worth "
             "testing. Judge on: can its signal be computed exactly from OHLCV "
             "bars, is its FALSIFIER a real observation rather than a "

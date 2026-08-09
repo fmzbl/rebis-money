@@ -40,9 +40,14 @@
   (# money/memory)
 
   ; (w-protected) — the files no rewrite may touch.
+  ; `main.rebis` is named here, and the name has to track the entry point: a
+  ; rename that forgets this list silently unprotects it. `bootstrap.rebis` is
+  ; here for the same reason the risk limits are — it holds the preflight that
+  ; refuses to start on a dirty tree, and a system that can edit its own
+  ; precondition does not have one.
   (~ w-protected ()
-    '($ "money.rebis, modules/money/risk.rebis, modules/money/authority.rebis, "
-        "and anything under state/"))
+    '($ "main.rebis, modules/money/risk.rebis, modules/money/authority.rebis, "
+        "modules/money/bootstrap.rebis, and anything under state/"))
 
   ; (w-read-self) — what this system currently is.
   ;
@@ -62,7 +67,7 @@
   ; change should not become part of what the system remembers about its own
   ; strategies. Only the outcome crosses out.
   (~ w-propose (target finding)
-    '(m-quiet
+    '(std-imagined
        (>< "You are rewriting one file of a live trading system.\n\n"
            (w-read-self)
            "\n\nThe file to change: " ,target
@@ -82,12 +87,17 @@
   ; Checked after, against the working tree, rather than trusted from the
   ; instruction. The point of a protected file is that the check does not
   ; depend on the good behaviour of what is being checked.
+  ; Inside `{}`, so the space answers the 0/1 and forgets the diff. A `git
+  ; status` and a `git diff --stat` of a repository mid-rewrite is a wall of
+  ; text, and it is a receipt rather than a finding: what matters is the verdict,
+  ; and what the rewrite actually did is in the commit either way.
   (~ w-touched-protected ()
-    '(m-binary
-       (m-do ($ "Run `git status --porcelain` and `git diff --stat`. "
-                "Report whether any of these files was modified: "
-                (w-protected)
-                ". Answer with the file names if so, or the word CLEAN if not."))))
+    '(std-imagined
+       (m-binary
+         (m-do ($ "Run `git status --porcelain` and `git diff --stat`. "
+                  "Report whether any of these files was modified: "
+                  (w-protected)
+                  ". Answer with the file names if so, or the word CLEAN if not.")))))
 
   ; (w-revert) — undo the last rewrite.
   ;

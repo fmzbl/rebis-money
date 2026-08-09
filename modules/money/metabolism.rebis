@@ -1,0 +1,14 @@
+; money/metabolism — the only place model names or a network endpoint appear.
+; Every other money module uses the role symbols below.  This keeps routing
+; reviewable and makes moving the small local model a one-line change.
+(
+  (~ money-expert (work) '(/ ollama:deepseek-r1:32b ,work))
+  (~ money-cheap (work) '(/ ollama:qwen3.6:35b ,work))
+  (~ money-dumb (work) '(/ ollama:qwen3:4b\192.168.10.198:11434 ,work))
+
+  ; The ticket universe is a research decision, not user configuration. Its
+  ; implementation may change without changing the coordinator's intake.
+  (~ money-market-universe (target)
+    '(money-expert
+       ($ "Choose a small, liquid, diversified Hyperliquid perpetual-ticket universe for paper research. Choose the number of tickets yourself from the evidence; do not assume a user-selected market list. Account for liquidity, correlations, data availability, and regime diversity. Then use tools to write state/run-config.json with exactly: target_annual_return, market_universe, maximum_tickets. Set target_annual_return to " ,target ", market_universe to a comma-separated list you chose, and maximum_tickets to the number you chose. Never place an order, read a key, or change code. Report the selected tickets and why.")))
+)

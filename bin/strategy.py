@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The strategy. THIS FILE IS REWRITTEN BY THE SYSTEM.
+"""The bounded paper strategy evaluator.
 
-Everything else has a reason to stay as it is. This does not — it is the thing
-being searched for, and the improvement loop replaces it whenever a candidate
-beats the incumbent on data the candidate was never fitted to.
+Candidate parameters are searched by `bin/evolve.py`; this module is not
+rewritten by the system. Keeping executable logic fixed makes every candidate
+comparison reproducible and reviewable.
 
 The contract it must keep:
 

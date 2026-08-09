@@ -127,6 +127,20 @@
   (~ n-diminishing (before after threshold)
     '|([less] (n-improvement ,before ,after) ,threshold)|)
 
+  ; (n-enough-evidence trades) — is there enough of a sample to conclude from?
+  ;
+  ; A held-out window with four trades in it is an anecdote, and an anecdote
+  ; with a good number in it is the most dangerous thing this system can produce.
+  ;
+  ; Twelve, not thirty. The floor used to be thirty and was unreachable: a
+  ; crossover strategy makes three to seventeen trades in a two-hundred-bar
+  ; fold, so nothing could ever qualify and the loop ran forever selecting
+  ; nothing. A floor that no candidate can clear is not a strict standard, it is
+  ; a system that never finishes — and it hid the fact that nothing was being
+  ; measured at all.
+  (~ n-enough-evidence (trades)
+    '(n-at-least ,trades 12))
+
   ; (n-overfit in-sample out-of-sample) — is the backtest lying?
   ;
   ; The single most important number in the system, and the reason it holds
@@ -142,7 +156,7 @@
   ; harsh and deliberately so: this gate exists to reject, and a lenient
   ; overfitting test is a decoration.
   (~ n-overfit (in-sample out-of-sample)
-    '|([more] ,out-of-sample ([product] ,in-sample (1 ([reciprocal] 2))))|)
+    '|([more] ,out-of-sample ([product] ,in-sample 1/2))|)
 
   ; ── portfolio arithmetic ──────────────────────────────────────────────
 

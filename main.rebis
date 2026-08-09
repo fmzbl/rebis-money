@@ -1,0 +1,81 @@
+; rebis-money — the whole system, as one program. This is the entry point.
+;
+;     kaos rebis run --allow-tools main.rebis
+;
+; There is no wrapper script. There used to be one, and it was doing three
+; different jobs badly: checking preconditions the program should check itself,
+; retrying failures the host already knows how to retry, and — worst — driving
+; the search, which meant the stopping condition lived in shell and Python while
+; `modules/money/cycle.rebis` sat unimported describing a different one. Two
+; loops that disagreed on the thing that matters: cycle says the holdout is
+; never optimised against, and the Python selected its champion by maximising it.
+;
+; So the loop is here, in the language. Python keeps only the work a language
+; should not do — iterate bars, apply costs, reduce to numbers, reach the network
+; — and every decision is a Rebis form with free arithmetic behind it.
+;
+; ── the evaluator is paper-only ───────────────────────────────────────────
+;
+; Nothing here grants order or key authority, and `bin/execute.py` has no order
+; path to grant it with.
+;
+; ── there is deliberately no return target ────────────────────────────────
+;
+; The old loop stopped when a held-out return passed twenty percent. That is an
+; instruction to keep searching until something looks good enough, which is the
+; failure this system is most exposed to: with enough candidates, one always
+; will. The stopping conditions are now properties of the search rather than of
+; the number — improvement has stopped paying for itself, the holdout collapsed,
+; the measurement was meaningless, or the sample is spent. None of them can be
+; reached by looking harder.
+;
+; ── the ordering ──────────────────────────────────────────────────────────
+;
+; Preflight, repair, resume, then work. Preflight refuses a dirty tree before a
+; self-rewriting system can revert over someone's uncommitted changes; repair
+; comes before anything reasons, because a run that cannot verify itself has no
+; business forming a conclusion; and the invariant needs a mandate in scope
+; before the first arrow it guards.
+(
+  (# money/cycle)
+
+  ; The mandate, as a value the risk invariant reads rather than as a question.
+  ;
+  ; Paper, structurally: `bin/execute.py` refuses to exist as an order path, so
+  ; there is nothing for a LIVE answer to authorise. Asking a person to
+  ; authorise real money against a system that cannot send an order would be
+  ; theatre, and theatre is how a consent question stops being read carefully.
+  ;
+  ; `modules/money/authority.rebis` holds the real question, unimported and
+  ; intact. Enabling live trading means writing an order path AND importing that
+  ; module — two deliberate acts, neither of which this file performs.
+  ;
+  ; It is INTERPOLATED, never bound with `=`. `"text"` is a prompt, and a prompt
+  ; in a value position fires — so binding this would spend a model call asking a
+  ; model to respond to the words "PAPER — every order simulated" and then treat
+  ; whatever came back as the mandate. Inside `$` a prompt contributes its text
+  ; and fires nothing, which is what a text constant in this language is.
+  (~ money-paper-mandate ()
+    '"PAPER — every order simulated, nothing sent")
+
+  (= ready (money-preflight)
+     (% (money-may-start ready)
+        (= repaired (money-heal)
+           (-> (money-resume (m-read "state/phase") repaired)
+               (+ ($ "MANDATE: " (money-paper-mandate) "\n"
+                     "This run is paper research. No measurement here "
+                     "authorises trading, and no file you write may send an "
+                     "order.\n")
+                  ; `@` holds across every arrow inside, so the limits are
+                  ; checked after each transition rather than where someone
+                  ; remembered to check them — including transitions added later
+                  ; by the system rewriting itself.
+                  (@ (money-within-limits)
+                     (money-improve (money-paper-mandate))))))
+        ; Preflight refused. Record it where a person looks and stop; do not
+        ; repair, fetch, or reason about a machine that said it was not ready.
+        (m-do ($ "This run was blocked before it started: " ready
+                 " Append that, with a UTC timestamp, to logs/blocked.log and "
+                 "stop. Do not backtest, rewrite, fetch data, or change any "
+                 "file other than that log."))))
+)
