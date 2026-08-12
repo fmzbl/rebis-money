@@ -36,9 +36,15 @@ is comparable for free and `-0.3714` is a diagnostic.
 ## Start
 
 ```bash
-git commit -am "before a run"          # the preflight refuses a dirty tree
+git commit -am "before a run"              # the preflight refuses a dirty tree
+set -a; . ./settings.env.example; set +a   # the expansion budget, above all
 kaos rebis run --allow-tools main.rebis
 ```
+
+The middle line is not optional decoration. Without it the run takes the
+language's default budget of **256 macro expansions**, which this loop spends in
+about one round — it will start, work, and stop early for a reason that looks
+nothing like "ran out of budget".
 
 `main.rebis` is the entry point and there is no wrapper script. **It asks nothing
 and it does not end.** Its first step is its own preflight: it refuses to start on
