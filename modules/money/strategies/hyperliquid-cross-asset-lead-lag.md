@@ -1,0 +1,4 @@
+NAME: btc-ledger-eth-perp-lag
+SIGNAL: LONG when Coinbase Pro BTC OHLCV close delta > +0.15% in 1m bar AND Hyperliquid ETH/USD price deviation from theoretical BTC-derived value exceeds 0.2% in the same direction; SHORT when opposite conditions hold.
+WHY: Market makers on Hyperliquid hedge ETH exposure by trading spot BTC elsewhere, creating a temporary lag in ETH repricing as their inventory rebalances after the larger BTC market moves.
+FALSIFIER: The cross-asset correlation between Coinbase BTC leading returns and subsequent Hyperliquid ETH returns falls below 0.15 over a rolling 30-day window of successful trades.

@@ -63,6 +63,7 @@
   (# money/canon)
   (# money/metrics)
   (# money/memory)
+  (# money/metabolism)
   (# money/ideas)
   (# money/risk)
   (# money/rewrite)
@@ -250,15 +251,24 @@
   ;
   ; One call, and it buys the difference between a system that improves its
   ; strategy and one that can also improve how it looks for strategies.
+  ;
+  ; Which is why it is the expensive model. Nothing downstream measures whether
+  ; this answer was right: the rewrite that follows is graded against the metric,
+  ; so a wrong file that happens to help still looks like a success, and a system
+  ; that answers `bin/strategy.py` every time is never told it is only ever
+  ; adjusting the trading rule while the search that produced it stands still.
+  ; The bill is bounded by the same thing that bounds `w-propose` — a round only
+  ; gets here after a candidate beat the incumbent out of sample.
   (~ c-what-to-change (spec)
-    '(m-do ($ "Decide which single file this round should rewrite, given what "
-              "was just learned:\n\n" ,spec "\n\n"
-              "bin/strategy.py if the trading rule itself was wrong. "
-              "modules/money/ideas.rebis if the candidates being generated are "
-              "the limitation. modules/money/cycle.rebis if the loop is "
-              "accepting or rejecting the wrong things. "
-              "modules/money/metrics.rebis if a measurement is misleading. "
-              "Reply with exactly one path and nothing else.")))
+    '(money-expensive
+       (m-do ($ "Decide which single file this round should rewrite, given what "
+                "was just learned:\n\n" ,spec "\n\n"
+                "bin/strategy.py if the trading rule itself was wrong. "
+                "modules/money/ideas.rebis if the candidates being generated are "
+                "the limitation. modules/money/cycle.rebis if the loop is "
+                "accepting or rejecting the wrong things. "
+                "modules/money/metrics.rebis if a measurement is misleading. "
+                "Reply with exactly one path and nothing else."))))
 
   ; (money-improve mandate) — the loop.
   ;

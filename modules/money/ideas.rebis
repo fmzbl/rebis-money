@@ -19,6 +19,7 @@
 (
   (# money/canon)
   (# money/memory)
+  (# money/metabolism)
 
   ; (money-lens angle) — one idea, from one deliberate direction.
   ;
@@ -51,22 +52,44 @@
   ;
   ; Cost: six firings plus one mediation. Wrapped so none of the six pollutes
   ; the record.
+  ;
+  ; ── the choice is expensive, the proposing is not ─────────────────────────
+  ;
+  ; The two halves of this form want different models, and saying so is the whole
+  ; reason the roles are nested here rather than left to the session default.
+  ;
+  ; PROPOSING wants breadth. Six angles exist because a single model asked for
+  ; six strategies returns six spellings of momentum; the fix for that is the
+  ; disagreeing angles, not a better model at each one. A local model is what
+  ; that is worth, and it is what `money-cheap` names.
+  ;
+  ; CHOOSING is the funnel. One answer decides what the ~30 calls of this round
+  ; are spent measuring, and it is not a judgement any later step corrects: only
+  ; the winner is ever backtested, so the five discarded proposals are simply
+  ; gone, and a mediator that reaches for the most plausible-sounding idea — the
+  ; most familiar, therefore the most likely already arbitraged — costs a whole
+  ; round every time it does it.
+  ;
+  ; The nesting is load-bearing, not decoration. Routing reaches every call in
+  ; its subtree, so `money-expensive` around this form alone would buy seven
+  ; expensive calls; the inner `money-cheap` wins for each branch and leaves one.
   (~ money-ideas ()
     '(std-imagined
-       ([($ "Six strategy proposals are given. Choose the ONE most worth "
-            "testing. Judge on: can its signal be computed exactly from OHLCV "
-            "bars, is its FALSIFIER a real observation rather than a "
-            "restatement, and is its WHY a mechanism rather than a pattern. "
-            "Prefer the least crowded idea over the most plausible one — a "
-            "strategy that sounds obviously right is one many people are "
-            "already running. Return the chosen proposal verbatim, its four "
-            "lines and nothing else.")]
-        (money-lens "market microstructure — the order book, spread, and what happens around liquidations")
-        (money-lens "funding rates and the cost of carry, which is what a perpetual is for")
-        (money-lens "cross-asset lead-lag: something else moves first and this follows")
-        (money-lens "volatility regime — the same signal behaves differently in calm and in panic")
-        (money-lens "reflexive positioning: crowding, open interest, and what forced sellers must do")
-        (money-lens "an inefficiency specific to this venue that would not exist on a larger one"))))
+       (money-expensive
+         ([($ "Six strategy proposals are given. Choose the ONE most worth "
+              "testing. Judge on: can its signal be computed exactly from OHLCV "
+              "bars, is its FALSIFIER a real observation rather than a "
+              "restatement, and is its WHY a mechanism rather than a pattern. "
+              "Prefer the least crowded idea over the most plausible one — a "
+              "strategy that sounds obviously right is one many people are "
+              "already running. Return the chosen proposal verbatim, its four "
+              "lines and nothing else.")]
+          (money-cheap (money-lens "market microstructure — the order book, spread, and what happens around liquidations"))
+          (money-cheap (money-lens "funding rates and the cost of carry, which is what a perpetual is for"))
+          (money-cheap (money-lens "cross-asset lead-lag: something else moves first and this follows"))
+          (money-cheap (money-lens "volatility regime — the same signal behaves differently in calm and in panic"))
+          (money-cheap (money-lens "reflexive positioning: crowding, open interest, and what forced sellers must do"))
+          (money-cheap (money-lens "an inefficiency specific to this venue that would not exist on a larger one"))))))
 
   ; (money-sharpen idea) — make a proposal precise enough to implement.
   ;

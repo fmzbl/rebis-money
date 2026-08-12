@@ -35,6 +35,22 @@
   ;
   ; Cost: one firing. It refuses rather than repairing, because every failure it
   ; can see is one where guessing is worse than stopping.
+  ;
+  ; Step 4 is here because a missing model is a precondition failure that has no
+  ; other place to surface. `money/metabolism` routes three calls to a hosted
+  ; model through the `claude` binary, and a route with no binary behind it does
+  ; not fail loudly — it DECLINES, and a declined value in this language is
+  ; contagious and uncatchable (see `m-do` in money/canon). The failure would
+  ; therefore arrive mid-round, at the rewrite, hours in. Checking for the binary
+  ; costs one line and moves that to the start, where a person is still watching.
+  ; It is a check for reachability, not for authority: an expired session still
+  ; fails at the call.
+  ;
+  ; Only that route is checked, and the asymmetry is the point rather than an
+  ; omission. An unreachable Ollama host needs no check because this very step
+  ; runs on it: preflight is a firing like any other, so a dead local model kills
+  ; the run at line one and says so. The metered route is the only one nothing
+  ; touches until the system is already hours into a round.
   (~ money-preflight ()
     '(m-do ($ "Prepare this repository to run. Refuse rather than guess.\n"
               "1. Run `git status --porcelain --untracked-files=no`. If it "
@@ -46,6 +62,10 @@
               "3. List state/datasets/. If it holds no .json file, run "
               "`python3 bin/fetch_data.py BTC 1h 1000` to freeze one, and "
               "report `BROKEN: ` and the error if that fails.\n"
+              "4. Run `command -v claude`. If it prints nothing, report "
+              "`BROKEN: no claude binary on PATH`. The self-rewrite and the "
+              "idea mediation route through it, and without it those calls "
+              "fail in the middle of a round rather than here.\n"
               "Do nothing else. Do not backtest, edit code, or write state.\n"
               "Answer with exactly one line, IN YOUR REPLY — do not write it to "
               "any file, do not append it to a source file, and do not create "

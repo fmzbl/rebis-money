@@ -38,6 +38,7 @@
   (# money/canon)
   (# money/metrics)
   (# money/memory)
+  (# money/metabolism)
 
   ; (w-protected) — the files no rewrite may touch.
   ; `main.rebis` is named here, and the name has to track the entry point: a
@@ -66,21 +67,37 @@
   ; It is wrapped in `{}` — an imaginary space. The deliberation about what to
   ; change should not become part of what the system remembers about its own
   ; strategies. Only the outcome crosses out.
+  ;
+  ; ── and it is the expensive model ─────────────────────────────────────────
+  ;
+  ; The one call in the system where being wrong is not caught by measuring.
+  ; `w-rewrite` below checks two things after this: that no protected file was
+  ; touched, and that the metric improved. Both are real, and neither covers the
+  ; failure that matters — a rewrite that improves the metric BY weakening the
+  ; search passes both checks and is kept, because the check it defeated is the
+  ; one grading it. Every other judgement here is allowed to be wrong at local
+  ; prices, since a holdout rejects it and the round costs one round; this one
+  ; edits the thing doing the rejecting.
+  ;
+  ; Rare by construction rather than by intention: nothing reaches this unless a
+  ; candidate already beat the incumbent on a window it had never been measured
+  ; on, which is not a common event.
   (~ w-propose (target finding)
     '(std-imagined
-       (>< "You are rewriting one file of a live trading system.\n\n"
-           (w-read-self)
-           "\n\nThe file to change: " ,target
-           "\nWhat measurement motivated the change: " ,finding
-           "\n\nYou MUST NOT modify " (w-protected)
-           ". Those hold the risk limits and the money mandate. A rewrite that "
-           "touches them will be rejected and the round wasted.\n\n"
-           "Return a Rebis program that carries out the change by instructing "
-           "a tool agent — a quoted prompt telling it exactly which file to "
-           "edit and how. Return only Rebis source, no fence and no prose. "
-           "If the change cannot be made without touching a protected file, "
-           "return the single program \"REFUSED: the change requires editing a "
-           "protected file\" and nothing else.")))
+       (money-expensive
+         (>< "You are rewriting one file of a live trading system.\n\n"
+             (w-read-self)
+             "\n\nThe file to change: " ,target
+             "\nWhat measurement motivated the change: " ,finding
+             "\n\nYou MUST NOT modify " (w-protected)
+             ". Those hold the risk limits and the money mandate. A rewrite that "
+             "touches them will be rejected and the round wasted.\n\n"
+             "Return a Rebis program that carries out the change by instructing "
+             "a tool agent — a quoted prompt telling it exactly which file to "
+             "edit and how. Return only Rebis source, no fence and no prose. "
+             "If the change cannot be made without touching a protected file, "
+             "return the single program \"REFUSED: the change requires editing a "
+             "protected file\" and nothing else."))))
 
   ; (w-touched-protected) — did the last rewrite reach where it must not?
   ;

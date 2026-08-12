@@ -44,7 +44,11 @@ kaos rebis run --allow-tools main.rebis
 and it does not end.** Its first step is its own preflight: it refuses to start on
 a tree with uncommitted changes — because `money/rewrite` undoes a bad rewrite
 with `git checkout -- .`, which would discard them — then checks the code is
-intact and freezes a dataset if none exists.
+intact, freezes a dataset if none exists, and checks that the `claude` binary is
+on PATH. That last one is a precondition rather than tidiness: three calls route
+through it (see [Model roles](#model-roles)) and a route with nothing behind it
+declines rather than failing loudly, so an absent binary would surface hours in,
+at the rewrite, instead of at the start.
 
 After that it runs until you stop it. Ctrl-C, a kill, a crash: all of them are
 fine, and none of them lose ground. `state/strategy.json` holds the incumbent,
@@ -88,12 +92,50 @@ All model choices are centralized in
 
 | role | model | purpose |
 |---|---|---|
+| expensive | `claude:opus5` | the three decisions a backtest cannot check |
 | expert | `ollama:deepseek-r1:32b` | risk and research review |
 | cheap | `ollama:qwen3.6:35b` | strategy hypothesis generation |
 | dumb | `ollama:qwen3:4b` | bounded mechanical triage |
 
-The small model’s server address appears once, only in that role macro. No
-other Rebis file names a provider, model, or IP address.
+The three local roles run against whatever `OLLAMA_HOST` points at; only
+`money-dumb` pins a server address of its own, and that address appears once, in
+that role macro. No other Rebis file names a provider, model, or IP address.
+
+### When the expensive one fires
+
+`money-expensive` is the only role that is not local and the only one that costs
+money by the call, so what governs it is a property of the call rather than an
+argument about importance. Both halves have to hold: **a backtest cannot catch a
+wrong answer here**, and **a wrong answer costs more than the call**.
+
+The first half is the one that keeps it rare. Almost every judgement in this
+system is checked by measurement — a bad candidate is rejected by a holdout it
+was never measured on, and being wrong costs one round. Those stay local, and
+the gates are precisely why they can.
+
+Three places pass both, and they are named in `metabolism.rebis` rather than
+left to whoever edits a module next:
+
+| site | why measurement cannot catch it |
+|---|---|
+| `w-propose` (`money/rewrite`) | the system editing its own source. The guard after it reverts a rewrite that touched a protected file or made the metric worse — but a rewrite that improves the metric *by weakening the search* passes both checks and is kept, because the check it defeated is the one grading it |
+| `c-what-to-change` (`money/cycle`) | nothing measures whether the round rewrote the right file, so a system that always answers `bin/strategy.py` is never told it is only ever adjusting the trading rule while the search that produced it stands still |
+| the mediation in `money/ideas` | one answer decides what the round's ~30 calls are spent measuring, and only the winner is ever backtested — the five discarded proposals are not revisited |
+
+The first two are rare by construction: a round only reaches them after a
+candidate has already beaten the incumbent out of sample.
+
+Everything else stays local — the tool agents, the 0/1 readings, and the risk
+invariant that runs after every arrow. Those are the calls a round makes dozens
+of, and they are mechanical.
+
+**Routing is lexical, and that is a trap worth knowing.** `(/ model E)` reaches
+every model call inside `E`, not only the outermost one, so wrapping a fan-out
+buys the expensive model per branch. The mediation in `money/ideas` is one call
+and the six proposals beneath it are six; a nested role wins for its own subtree,
+so those branches are demoted back to `money-cheap` explicitly. Six cheap
+proposals and one expensive choice — without the nesting it is seven expensive
+calls.
 
 ## How a candidate is judged
 
@@ -143,7 +185,7 @@ settings; it is the single macro boundary in
 ## Verification
 
 ```bash
-python3 -m pytest tests/ -q          # 21 tests; each one is something that broke
+python3 -m pytest tests/ -q          # 35 tests; each one is something that broke
 python3 bin/healthcheck.py
 REBIS_COLLECTION_PATH="$PWD/modules" "$HOME/kaos/target/release/kaos" rebis run --dry main.rebis
 ```

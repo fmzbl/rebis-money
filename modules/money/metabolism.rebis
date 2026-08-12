@@ -1,10 +1,72 @@
 ; money/metabolism — the only place model names or a network endpoint appear.
 ; Every other money module uses the role symbols below.  This keeps routing
 ; reviewable and makes moving the small local model a one-line change.
+;
+; ── the roles, cheapest first ─────────────────────────────────────────────
+;
+;   money-dumb        bounded mechanical triage — a transcription, a 0/1
+;   money-cheap       generation, where breadth is worth more than depth
+;   money-expert      local reasoning: risk and research review
+;   money-expensive   claude:opus5. Hosted and metered — the only role in this
+;                     file that costs money by the call.
+;
+; ── what the expensive one is for, and how it stays rare ──────────────────
+;
+; A role that is simply "the good one" ends up on everything, because every
+; call site can argue that it matters. So the rule is a property of the CALL
+; rather than of its importance, and both halves have to hold:
+;
+;   1. A BACKTEST CANNOT CATCH A WRONG ANSWER HERE. Nearly every judgement in
+;      this system is checked by measurement — a bad candidate is rejected by a
+;      holdout it was never measured on, and being wrong costs one round. Those
+;      stay local, and the gates are the reason they can.
+;
+;   2. A WRONG ANSWER COSTS MORE THAN THE CALL. A judgement that misdirects the
+;      thirty calls after it, or that changes the system itself, is worth the
+;      price of getting it right.
+;
+; Three places pass both, and they are named here rather than left to whoever
+; edits a module next:
+;
+;   money/rewrite  w-propose         the system editing its own source. The
+;                                    guard after it reverts a rewrite that
+;                                    touched a protected file or made the metric
+;                                    worse — but a rewrite that improves the
+;                                    metric by weakening the search is REWARDED
+;                                    by that check. Measurement cannot catch
+;                                    that one, because measurement is what it
+;                                    corrupts.
+;   money/cycle    c-what-to-change  which file a round rewrites. Nothing
+;                                    measures whether it chose the right one, and
+;                                    a system that always answers bin/strategy.py
+;                                    can never fix the search that produced it.
+;   money/ideas    the mediation     which of six proposals the round is spent
+;                                    on. Only the winner is ever measured; the
+;                                    five it discards are not revisited.
+;
+; Everything else stays local: the tool agents, the 0/1 readings, and the risk
+; invariant that runs after every arrow. Those are the calls a round makes
+; dozens of, and they are mechanical.
+;
+; ── routing is lexical, which is a trap worth naming ──────────────────────
+;
+; `(/ model E)` reaches EVERY model call inside E, not only the outermost one.
+; Wrapping a fan-out therefore buys the expensive model per branch: the mediation
+; in money/ideas is one call, but the six proposals beneath it are six. A nested
+; role wins for its own subtree, so those branches are demoted back to
+; money-cheap explicitly. Six cheap proposals and one expensive choice is the
+; shape that was wanted; without the nesting it is seven expensive calls.
 (
   (~ money-expert (work) '(/ ollama:deepseek-r1:32b ,work))
   (~ money-cheap (work) '(/ ollama:qwen3.6:35b ,work))
   (~ money-dumb (work) '(/ ollama:qwen3:4b\192.168.10.198:11434 ,work))
+
+  ; (money-expensive work) — the one role that is not local.
+  ;
+  ; Not a fallback and not a default: if a call can be answered by a model
+  ; running on the machine, it is answered there. See the rule above before
+  ; adding a fourth site.
+  (~ money-expensive (work) '(/ claude:opus5 ,work))
 
   ; The ticket universe is a research decision, not user configuration. Its
   ; implementation may change without changing the coordinator's intake.

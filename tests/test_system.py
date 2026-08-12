@@ -246,7 +246,71 @@ class RebisTest(unittest.TestCase):
             for line in source.read_text().splitlines():
                 if "(/ " in line and ("claude:" in line or "ollama:" in line):
                     selectors.append(source.relative_to(ROOT).as_posix())
-        self.assertEqual(selectors, ["modules/money/metabolism.rebis"] * 3)
+        self.assertEqual(selectors, ["modules/money/metabolism.rebis"] * 4)
+
+    def test_the_expensive_model_reaches_only_the_unmeasured_decisions(self):
+        """`money-expensive` is claude:opus5 — hosted, metered, and the only role
+        that costs money by the call. It is for the judgements a backtest cannot
+        catch: the self-rewrite, the file that rewrite targets, and the choice of
+        which proposal a round is spent on. Everything a holdout can reject is
+        allowed to be wrong at local prices, which is what the gates are for.
+
+        The hot paths are named explicitly. The risk invariant runs after every
+        arrow — fifteen times a round — and the measurement path runs twice per
+        candidate; either one on a metered model turns a research loop into a
+        bill."""
+        used = {source.relative_to(ROOT).as_posix()
+                for source in REBIS_FILES
+                if "(money-expensive" in rebis_code_only(source)}
+        self.assertEqual(used, {"modules/money/rewrite.rebis",
+                                "modules/money/cycle.rebis",
+                                "modules/money/ideas.rebis"})
+
+        for name in ("risk", "bootstrap", "canon", "memory", "metrics"):
+            with self.subTest(name):
+                self.assertNotIn("money-expensive",
+                                 rebis_code_only(ROOT / f"modules/money/{name}.rebis"),
+                                 "these run many times a round and are mechanical")
+
+        cycle = rebis_code_only(ROOT / "modules/money/cycle.rebis")
+        for macro in ("(~ c-run", "(~ c-baseline", "(~ c-adopt"):
+            block = cycle[cycle.index(macro):]
+            block = block[:block.index("\n  (~ ")] if "\n  (~ " in block else block
+            with self.subTest(macro):
+                self.assertNotIn("money-expensive", block,
+                                 "pressing a button is not a judgement")
+
+    def test_a_fan_out_under_the_expensive_role_is_demoted_branch_by_branch(self):
+        """Routing is lexical: `(/ model E)` reaches every call inside E. The
+        mediation in money/ideas is one call, but the six proposals beneath it
+        are six — so wrapping the form alone would buy seven expensive calls
+        instead of one. A nested role wins for its own subtree."""
+        ideas = rebis_code_only(ROOT / "modules/money/ideas.rebis")
+        block = ideas[ideas.index("(~ money-ideas"):]
+        block = block[:block.index("\n  (~ ")] if "\n  (~ " in block else block
+        self.assertIn("(money-expensive", block, "the choice is the funnel")
+        self.assertEqual(block.count("(money-cheap (money-lens"), 6,
+                         "every branch must be demoted, or it inherits the route")
+
+    def test_a_role_is_useless_unless_the_module_defining_it_is_imported(self):
+        """The roles were dead for the whole of this system's life: nothing
+        imported money/metabolism, so `money-expert` resolved nowhere and every
+        prompt ran on the session default."""
+        for name in ("ideas", "cycle", "rewrite"):
+            with self.subTest(name):
+                source = rebis_code_only(ROOT / f"modules/money/{name}.rebis")
+                self.assertIn("(# money/metabolism)", source,
+                              "a role symbol needs the module that binds it")
+
+    def test_preflight_refuses_when_the_metered_route_has_no_binary(self):
+        """A route with no binary behind it does not fail loudly — it declines,
+        and a declined value here is contagious and uncatchable, so the failure
+        would land mid-round at the rewrite rather than at the start."""
+        bootstrap = rebis_code_only(ROOT / "modules/money/bootstrap.rebis")
+        preflight = bootstrap[bootstrap.index("(~ money-preflight"):]
+        preflight = preflight[:preflight.index("\n  (~ ")]
+        self.assertIn("command -v claude", preflight)
+        self.assertIn("BROKEN", preflight)
 
     def test_the_entry_point_is_rebis_and_imports_the_cycle(self):
         """1082 of 1124 lines of Rebis were unreachable: the entry point imported

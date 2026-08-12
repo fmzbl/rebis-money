@@ -1,0 +1,4 @@
+NAME: funding-mean-reversion
+SIGNAL: LONG when 8h funding rate < -0.01% per hour AND price > 20EMA; EXIT to FLAT when funding rate crosses 0 or price closes below 20EMA. SHORT symmetrically with signs flipped.
+WHY: Persistent negative funding means shorts pay longs, creating an arbitrage incentive for market makers to push price up toward fair value to reduce their own funding liability.
+FALSIFIER: Longs held during a prolonged negative funding regime lose money because the price drift downward exceeds the cumulative funding collected.
