@@ -23,7 +23,35 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from engine import backtest, cfg_with, simulate  # noqa: E402
+import engine as default_engine  # noqa: E402
+from engine import cfg_with, simulate  # noqa: E402
+
+# The candidate may replace the SIGNAL, not only its knobs.
+#
+# This is what makes the search "any rule computable from OHLCV bars" rather
+# than "the swing rule with different numbers". money/ideas proposes strategies
+# in free prose — a microstructure read, a flow read, a seasonality read — and
+# before this, none of them could be tried: every candidate collapsed to a
+# Donchian breakout with a different channel length, because that was the only
+# thing the evaluator could run. The knobs are a dozen dimensions someone has
+# already swept. The rule is open.
+#
+# A candidate engine is an ordinary Python module exposing `plan(candles, cfg)`
+# and reusing everything else from bin/engine.py. It reads ONLY `candles` — the
+# rule naunet states and the one that keeps a backtest honest: a clock, a file
+# or the network makes the measurement something live trading will not
+# reproduce, and the difference looks exactly like alpha.
+def load_engine(path: str | None):
+    if not path:
+        return default_engine
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("candidate_engine", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for name in ("plan", "backtest", "simulate"):
+        if not hasattr(mod, name):
+            setattr(mod, name, getattr(default_engine, name))
+    return mod
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "state/candles"
@@ -32,9 +60,22 @@ NAUNET_HELDOUT = ["ADAUSDT", "LTCUSDT", "TRXUSDT", "DOTUSDT", "ATOMUSDT", "UNIUS
                   "ETCUSDT", "XLMUSDT", "AAVEUSDT", "ALGOUSDT", "SANDUSDT", "XTZUSDT"]
 NAUNET_FRESH = ["FILUSDT", "INJUSDT", "SUIUSDT", "APTUSDT", "OPUSDT", "NEARUSDT",
                 "RUNEUSDT", "GMTUSDT", "FETUSDT", "SEIUSDT", "TIAUSDT", "WLDUSDT"]
-UNSELECTED = ["AVAXUSDT", "LINKUSDT", "MATICUSDT", "ICPUSDT", "IMXUSDT", "STXUSDT",
-              "ARBUSDT", "GRTUSDT", "LDOUSDT", "RENDERUSDT", "PYTHUSDT", "JUPUSDT",
-              "ENAUSDT", "ONDOUSDT", "CRVUSDT", "AXSUSDT", "CHZUSDT", "GALAUSDT"]
+# Everything liquid that naunet never tuned on. Wide on purpose: a portfolio
+# edge is a claim about MARKETS, not about eighteen of them, and a rule that
+# only pays on a handful is a rule fitted to that handful. Symbols with no
+# cached candles are named in `missing_data` rather than silently dropped.
+UNSELECTED = [
+    "AVAXUSDT", "LINKUSDT", "MATICUSDT", "ICPUSDT", "IMXUSDT", "STXUSDT",
+    "ARBUSDT", "GRTUSDT", "LDOUSDT", "RENDERUSDT", "PYTHUSDT", "JUPUSDT",
+    "ENAUSDT", "ONDOUSDT", "CRVUSDT", "AXSUSDT", "CHZUSDT", "GALAUSDT",
+    "DOGEUSDT", "SHIBUSDT", "PEPEUSDT", "WIFUSDT", "BONKUSDT", "FLOKIUSDT",
+    "APEUSDT", "MANAUSDT", "ENJUSDT", "FLOWUSDT", "EGLDUSDT", "THETAUSDT",
+    "KAVAUSDT", "ZILUSDT", "IOTAUSDT", "NEOUSDT", "QNTUSDT", "MKRUSDT",
+    "SNXUSDT", "COMPUSDT", "YFIUSDT", "SUSHIUSDT", "1INCHUSDT", "BALUSDT",
+    "ZRXUSDT", "BATUSDT", "ANKRUSDT", "CELOUSDT", "SKLUSDT", "OCEANUSDT",
+    "ROSEUSDT", "ONEUSDT", "HBARUSDT", "VETUSDT", "VETUSDT", "VETUSDT",
+]
+UNSELECTED = sorted(set(UNSELECTED))
 GROUPS = {
     "heldout": NAUNET_HELDOUT,
     "fresh": NAUNET_FRESH,
@@ -84,7 +125,7 @@ def fold_calendar(legs, universe):
     return start, end
 
 
-def run_leg(leg, universe, window, missing):
+def run_leg(leg, universe, window, missing, eng):
     interval, bars = leg_spec(leg)
     risk_mul = leg.get("riskMul", 1)
     cfg = cfg_with({k: v for k, v in leg.items() if k in CFG_KEYS})
@@ -98,13 +139,14 @@ def run_leg(leg, universe, window, missing):
             candles = [c for c in candles if window[0] <= c["time"] < window[1]]
         if len(candles) < 400:
             continue
-        for f in backtest(candles, cfg):
+        for f in eng.backtest(candles, cfg):
             f.risk_mul = risk_mul
             fills.append(f)
     return fills, f"swing/{interval}"
 
 
-def score(combo, universe, fold, folds):
+def score(combo, universe, fold, folds, eng=None):
+    eng = eng or default_engine
     window = None
     if folds > 1:
         start, end = fold_calendar(combo["legs"], universe)
@@ -113,7 +155,7 @@ def score(combo, universe, fold, folds):
     missing = set()
     fills, labels = [], []
     for leg in combo["legs"]:
-        got, label = run_leg(leg, universe, window, missing)
+        got, label = run_leg(leg, universe, window, missing, eng)
         fills += got
         labels.append(label + (f"×{leg['riskMul']}" if leg.get("riskMul", 1) != 1 else ""))
     if window:
@@ -139,7 +181,7 @@ def score(combo, universe, fold, folds):
         "symbols": len(universe),
         "fold": f"{fold}/{folds}" if folds > 1 else "all",
         "legs": labels,
-        "engine": "bin/engine.py",
+        "engine": getattr(eng, "__file__", "bin/engine.py"),
         # Never let a thinner measurement pass as the same measurement.
         "missing_data": sorted(missing),
     }
@@ -183,13 +225,15 @@ def main(argv):
     p.add_argument("--folds", type=int, default=1)
     p.add_argument("--emit")
     p.add_argument("--fidelity", action="store_true")
+    p.add_argument("--engine", help="a candidate module exposing plan(candles, cfg)")
     args = p.parse_args(argv)
 
     if args.fidelity:
         return fidelity()
 
     combo = json.loads(Path(args.config).read_text()) if args.config else PRESET[args.preset]
-    result = score(combo, GROUPS[args.group], max(1, args.fold), max(1, args.folds))
+    result = score(combo, GROUPS[args.group], max(1, args.fold), max(1, args.folds),
+                   load_engine(args.engine))
     result["group"] = args.group
     out = json.dumps(result, indent=2)
     print(out)

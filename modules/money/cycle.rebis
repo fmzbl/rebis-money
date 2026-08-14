@@ -95,22 +95,34 @@
   ; runs the backtest for one fold and one window, and emits the scalars; it is
   ; never asked what the numbers were.
   (~ c-run (spec fold window)
-    '(m-do ($ "Write this specification to state/candidate.json as JSON, then "
-              "run exactly:\n\n"
-              "  node --experimental-strip-types bin/naunet_combo.mjs "
-              "--config state/candidate.json --group " ,window
-              " --fold " ,fold " --folds " (c-folds)
-              " --emit state/score/" ,window "\n\n"
-              "The specification is a naunet autopilot combo. It MUST hold "
+    '(m-do ($ "Turn this specification into something measurable, then measure "
+              "it. There are TWO ways, and the second is the one that matters.\n\n"
+              "A. KNOBS. If the idea is the existing breakout rule with "
+              "different numbers, write state/candidate.json holding "
               "`riskPct`, `maxConcurrent` and a `legs` array; each leg holds "
-              "`engine` (swing), `interval` (4h or 1h), `riskMul`, and any of "
-              "the swing knobs — swingDonchian, swingEmaFast, swingStopAtr, "
-              "swingTargetAtr, swingMaxHold, withTrendOnly, cooldownBars. Any "
-              "key outside that set is ignored by the evaluator, so inventing "
-              "one is a change that measures as no change at all.\n\n"
-              "Report only the command's exit status and the JSON it printed. "
-              "Do not interpret the numbers.\n\n"
-              "Specification:\n" ,spec)))
+              "`engine`, `interval`, `riskMul`, and any of swingDonchian, "
+              "swingEmaFast, swingStopAtr, swingTargetAtr, swingMaxHold, "
+              "withTrendOnly, cooldownBars. A key outside that set is ignored, "
+              "so inventing one measures as no change at all.\n\n"
+              "B. A NEW RULE. If the idea is a different signal — and it "
+              "usually is — write state/candidate_engine.py exposing "
+              "`plan(candles, cfg)` that returns an engine.Trade or None, and "
+              "still write state/candidate.json for the sizing and "
+              "concurrency. Copy bin/engine.py's `plan` and change it. Import "
+              "anything you need from bin/engine.py; whatever you do not "
+              "define is taken from there.\n\n"
+              "The one rule a new signal MUST keep: read only `candles`. Not "
+              "the clock, not a file, not the network. Anything else makes the "
+              "backtest measure something live trading will not reproduce, and "
+              "the difference will look exactly like profit.\n\n"
+              "Then run exactly:\n\n"
+              "  python3 bin/measure.py --config state/candidate.json "
+              "--group " ,window " --fold " ,fold " --folds " (c-folds)
+              " --emit state/score/" ,window
+              " [--engine state/candidate_engine.py]\n\n"
+              "Include the --engine flag only when you wrote one. Report the "
+              "exit status and the JSON it printed. Do not interpret the "
+              "numbers, and do not edit anything under bin/.")))
 
   ; (c-measured window metric) — one measured quantity, exactly, for free.
   ;
@@ -275,16 +287,25 @@
     '(money-expensive
        (m-do ($ "Decide which single file this round should rewrite, given what "
                 "was just learned:\n\n" ,spec "\n\n"
+                "bin/engine.py if the RULE itself is the limitation — the "
+                "entry, the exits, the sizing. This is the usual answer and "
+                "the one with the most room: it is the strategy.\n"
                 "modules/money/ideas.rebis if the candidates being generated "
-                "are the limitation. modules/money/cycle.rebis if the loop is "
-                "accepting or rejecting the wrong things. "
-                "modules/money/metrics.rebis if a measurement is misleading. "
-                "bin/naunet_combo.mjs if the EVALUATOR is what is wrong — the "
-                "universe, the fold calendar, or the portfolio walk.\n\n"
-                "Never answer with anything under ../naunet: the signal and "
-                "the sizing are imported from that repository read-only, and "
-                "it is not this system's to edit. A rule change belongs in the "
-                "combo config, which is what a candidate already is.\n\n"
+                "are the limitation — the angles, not the rule.\n"
+                "modules/money/cycle.rebis if the loop is accepting or "
+                "rejecting the wrong things.\n\n"
+                "Two paths are NOT available, and the reason is the same one.\n"
+                "Anything under ../naunet: imported read-only, not this "
+                "system's to edit, and bin/engine.py is the copy that is.\n"
+                "bin/measure.py, bin/naunet_combo.mjs and "
+                "modules/money/metrics.rebis: these COMPUTE THE NUMBER. A "
+                "system rewarded for a larger number, holding the pen that "
+                "writes it, will reach the number by rewriting the "
+                "measurement — it is faster and it always works. Every result "
+                "after that is about the scorer rather than the market, and "
+                "nothing downstream can tell the difference. The strategy is "
+                "unbounded here on purpose; the yardstick is fixed so that "
+                "the freedom means something.\n\n"
                 "Reply with exactly one path and nothing else."))))
 
   ; (money-improve mandate) — the loop.
