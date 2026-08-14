@@ -1,6 +1,0 @@
-(~ money-preflight ()
-    ; Check if system is ready to run
-    (= git-clean? (bash "git status --porcelain"))
-    (if git-clean?
-        (return true)
-        (return ($ "Dirty working tree" git-clean?)))) 
