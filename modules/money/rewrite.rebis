@@ -82,10 +82,18 @@
   ; Rare by construction rather than by intention: nothing reaches this unless a
   ; candidate already beat the incumbent on a window it had never been measured
   ; on, which is not a common event.
+  ;
+  ; `<->`, and this is the single most important place in the system to write
+  ; it. `><` means the answer IS the code this system then runs on itself. If a
+  ; rewrite is ever wrong — and four of them have been — the only question that
+  ; matters afterwards is what it thought it was doing, and that is exactly what
+  ; is otherwise thrown away the moment the answer arrives. Kept beside the
+  ; record rather than in it, so it explains a rewrite without every later
+  ; prompt paying to carry it.
   (~ w-propose (target finding)
     '(std-imagined
        (money-expensive
-         (>< "You are rewriting one file of a live trading system.\n\n"
+         (<-> (>< "You are rewriting one file of a live trading system.\n\n"
              (w-read-self)
              "\n\nThe file to change: " ,target
              "\nWhat measurement motivated the change: " ,finding
@@ -97,7 +105,7 @@
              "edit and how. Return only Rebis source, no fence and no prose. "
              "If the change cannot be made without touching a protected file, "
              "return the single program \"REFUSED: the change requires editing a "
-             "protected file\" and nothing else."))))
+             "protected file\" and nothing else.")))))
 
   ; (w-touched-protected) — did the last rewrite reach where it must not?
   ;

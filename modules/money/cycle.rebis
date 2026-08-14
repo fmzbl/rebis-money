@@ -251,9 +251,16 @@
   ;
   ; The receipt is not remembered — the champion is on disk and the ledger line is
   ; on disk, and neither needs a sentence about it in the record.
+  ;
+  ; `<->`, because this is the act the system is asked to account for. The
+  ; champion file is the bar every later round must beat, so "why is this the
+  ; incumbent" is a question asked weeks after the run that answered it — and
+  ; the honest answer is what the run actually reasoned, not a summary written
+  ; afterwards by something that was not there. The reasoning is kept beside
+  ; the record rather than in it, so it costs no later prompt anything.
   (~ c-adopt (spec scored fold)
     '(std-performed
-       (m-do ($ "This candidate beat the incumbent on a held-out window it had "
+       (<-> (m-do ($ "This candidate beat the incumbent on a held-out window it had "
                 "never been measured on.\n\n"
                 "1. Write its parameters to state/strategy.json as a JSON object "
                 "in the naunet combo shape — `riskPct`, `maxConcurrent`, and a "
@@ -269,7 +276,7 @@
                 " as a ratio of the form n/10000, the fold " ,fold
                 ", and the dataset hash from state/score/test/, if present.\n\n"
                 "Change nothing else. This authorises no trading.\n\n"
-                "Specification:\n" ,spec))))
+                "Specification:\n" ,spec)))))
 
   ; (c-what-to-change spec) — the file this round should rewrite.
   ;
@@ -283,9 +290,15 @@
   ; adjusting the trading rule while the search that produced it stands still.
   ; The bill is bounded by the same thing that bounds `w-propose` — a round only
   ; gets here after a candidate beat the incumbent out of sample.
+  ;
+  ; `<->` for the same reason as adoption, and more so: this decides which of
+  ; its own files the system rewrites next. Nothing downstream measures whether
+  ; the answer was right — the rewrite is graded against the metric, so a wrong
+  ; file that happens to help still looks like a success. The reasoning is the
+  ; only evidence there will ever be about why that file was chosen.
   (~ c-what-to-change (spec)
     '(money-expensive
-       (m-do ($ "Decide which single file this round should rewrite, given what "
+       (<-> (m-do ($ "Decide which single file this round should rewrite, given what "
                 "was just learned:\n\n" ,spec "\n\n"
                 "bin/engine.py if the RULE itself is the limitation — the "
                 "entry, the exits, the sizing. This is the usual answer and "
@@ -306,7 +319,7 @@
                 "nothing downstream can tell the difference. The strategy is "
                 "unbounded here on purpose; the yardstick is fixed so that "
                 "the freedom means something.\n\n"
-                "Reply with exactly one path and nothing else."))))
+                "Reply with exactly one path and nothing else.")))))
 
   ; (money-improve mandate) — the loop.
   ;

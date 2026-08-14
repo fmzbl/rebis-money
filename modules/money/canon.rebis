@@ -20,31 +20,49 @@
   ;
   ; The question runs first; the protocol instruction reads its answer as
   ; INPUT. Two firings: the question, then the reading.
+  ;
+  ; The reading is `>-<`, and this is the single highest-value place in the
+  ; system to write it. The instruction asks for ONE CHARACTER, and this run
+  ; goes out at `--think=max` — a reasoning model spends one budget on
+  ; deliberating and replying, so every gate was paying for a page of thought
+  ; before a digit, on a local model, hundreds of times a night. The question
+  ; itself is untouched: whether IT deserves thought is the caller's business,
+  ; and this closes only the normalisation.
   (~ m-binary (question)
     '(-> ,question
-         ($ "Read the text above as the answer to a yes/no question. "
-            "Return exactly one character: 1 for yes, 0 for no. "
-            "No explanation, no punctuation, nothing else.")))
+         (>-< ($ "Read the text above as the answer to a yes/no question. "
+                 "Return exactly one character: 1 for yes, 0 for no. "
+                 "No explanation, no punctuation, nothing else."))))
 
   ; (m-number question) — a bare number, for the numeric plane to read.
   ;
   ; The numeric plane cannot ask anything, so every quantity a model produces
   ; enters through a crossing like this one.
+  ;
+  ; `>-<` for the same reason as `m-binary`: transcribing a number that is
+  ; already written above is not a question anything should deliberate over,
+  ; and a monologue here would be spent reasoning about a figure it can see.
   (~ m-number (question)
     '(-> ,question
-         ($ "Read the text above and return the single number it reports. "
-            "Digits, an optional minus sign, and an optional decimal point. "
-            "No units, no words, no thousands separators.")))
+         (>-< ($ "Read the text above and return the single number it reports. "
+                 "Digits, an optional minus sign, and an optional decimal point. "
+                 "No units, no words, no thousands separators."))))
 
   ; (m-judge criterion a b) — which of two workings is better on a criterion.
   ;
   ; A mediator over two branches: both run, then the criterion reads the pair.
   ; This is how one strategy is preferred to another without either being
   ; asked to grade itself.
+  ;
+  ; `<->` on the branches and `>-<` on the verdict. The two readings are where
+  ; the thinking belongs — that is the whole reason two are asked for — and the
+  ; mediator's job is to emit `1` or `2` about answers it has already been
+  ; handed. Reasoning in the branches is kept where a later question can find
+  ; it; reasoning in the verdict would only crowd out the digit.
   (~ m-judge (criterion a b)
-    '([($ "Two results are given. " ,criterion
-          " Answer with the number of the better one, 1 or 2, and nothing else.")]
-      ,a ,b))
+    '(>-< ([($ "Two results are given. " ,criterion
+               " Answer with the number of the better one, 1 or 2, and nothing else.")]
+           (<-> ,a) (<-> ,b))))
 
   ; (m-keep work) — run it and remember the answer beyond this run.
   ;
@@ -112,9 +130,9 @@
   ; guarantees rather than inspecting the value's presence, because presence is
   ; exactly what cannot be inspected.
   (~ m-worked (answer)
-    '(% ($ "Answer 1 if this reports work that was completed, or 0 if it "
-           "reports a failure or refusal. Reply with only the digit.\n\n"
-           ,answer)
+    '(% (>-< ($ "Answer 1 if this reports work that was completed, or 0 if it "
+                "reports a failure or refusal. Reply with only the digit.\n\n"
+                ,answer))
         |1| |0|))
 
   ; (m-read path) — the contents of a file in the repository.
