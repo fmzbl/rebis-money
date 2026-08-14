@@ -42,10 +42,24 @@ def champion_spec():
     if not isinstance(record, dict):
         raise SystemExit("state/strategy.json must be a JSON object")
     spec = record.get("candidate", record)
-    if not isinstance(spec, dict) or not {"fast", "slow"} <= set(spec):
-        raise SystemExit("state/strategy.json holds no strategy parameters "
-                         "(expected at least `fast` and `slow`)")
-    return spec
+    if not isinstance(spec, dict):
+        raise SystemExit("state/strategy.json must hold a strategy object")
+    # Two evaluators, told apart by the shape of the champion itself.
+    #
+    # `legs` means a naunet combo — the autopilot config, measured by
+    # bin/naunet_combo.mjs against naunet's own signal and sizing code. That is
+    # what this system now improves.
+    #
+    # `fast`/`slow` is the original momentum toy, kept working so an old
+    # champion file still measures rather than crashing. A benchmark that
+    # cannot read its champion reports 0, and a 0 baseline is beaten by
+    # everything — which is the worst failure this file can have.
+    if "legs" in spec:
+        return spec, "combo"
+    if {"fast", "slow"} <= set(spec):
+        return spec, "signal"
+    raise SystemExit("state/strategy.json holds no strategy parameters "
+                     "(expected `legs` for a naunet combo, or `fast`/`slow`)")
 
 
 def dataset():
@@ -63,16 +77,25 @@ def main(argv):
     parser.add_argument("--folds", type=int, default=0)
     parser.add_argument("--emit")
     args = parser.parse_args(argv)
-    spec = champion_spec()
+    spec, kind = champion_spec()
     holding = ROOT / "state/baseline-spec.json"
     holding.parent.mkdir(parents=True, exist_ok=True)
     holding.write_text(json.dumps(spec, sort_keys=True))
-    command = [sys.executable, "bin/backtest.py", str(holding),
-               "--data", str(dataset()), "--window", args.window,
-               "--split", str(args.split), "--fold", str(args.fold),
-               "--folds", str(args.folds)]
-    if args.emit:
-        command += ["--emit", args.emit]
+    if kind == "combo":
+        # The naunet autopilot. Measured by its own signal and sizing code,
+        # against the symbols nothing has been tuned on — see bin/naunet_combo.mjs.
+        command = ["node", "--experimental-strip-types", "bin/naunet_combo.mjs",
+                   "--config", str(holding), "--group", "unselected",
+                   "--fold", str(max(1, args.fold)), "--folds", str(max(1, args.folds))]
+        if args.emit:
+            command += ["--emit", args.emit]
+    else:
+        command = [sys.executable, "bin/backtest.py", str(holding),
+                   "--data", str(dataset()), "--window", args.window,
+                   "--split", str(args.split), "--fold", str(args.fold),
+                   "--folds", str(args.folds)]
+        if args.emit:
+            command += ["--emit", args.emit]
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     if result.returncode != 0:
         raise SystemExit(f"benchmark could not measure the champion: {result.stderr.strip()}")

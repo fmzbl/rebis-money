@@ -88,8 +88,15 @@
   ; and the memory macros can still work with.
   ;
   ; It does not cover a turn that never returns. A timeout has nothing to
-  ; report and declines regardless — that failure is the supervisor's (run.sh),
-  ; which re-runs from the last checkpoint.
+  ; report and declines regardless, and no wording reaches a call that never
+  ; came back. That failure belongs to the supervisor, which restarts the
+  ; process and resumes from the last checkpoint — see `bin/immortal.plist`.
+  ;
+  ; This once named `run.sh`, which was deleted without the sentence being
+  ; changed, so the language's only documented recovery path pointed at nothing
+  ; for months. A restart is not optional and never was: the expansion budget is
+  ; finite by design (`KAOS_REBIS_MAX_EXPANSIONS`), so a process that is working
+  ; correctly still ends, and something outside it has to start the next one.
   (~ m-do (instruction)
     '($ "You are working in this repository. " ,instruction
         " Use your tools to actually do it — do not describe what you would "

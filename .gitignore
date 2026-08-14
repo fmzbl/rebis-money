@@ -15,3 +15,5 @@ state/
 reports/
 logs/
 __pycache__/
+state/candles/
+state/score/

@@ -95,14 +95,21 @@
   ; runs the backtest for one fold and one window, and emits the scalars; it is
   ; never asked what the numbers were.
   (~ c-run (spec fold window)
-    '(m-do ($ "Write this specification to state/candidate.json as JSON with "
-              "the keys bin/strategy.py reads, then run exactly:\n\n"
-              "  python3 bin/backtest.py state/candidate.json "
-              "--data $(ls -t state/datasets/*.json | head -1) "
-              "--window " ,window " --fold " ,fold " --folds " (c-folds)
+    '(m-do ($ "Write this specification to state/candidate.json as JSON, then "
+              "run exactly:\n\n"
+              "  node --experimental-strip-types bin/naunet_combo.mjs "
+              "--config state/candidate.json --group " ,window
+              " --fold " ,fold " --folds " (c-folds)
               " --emit state/score/" ,window "\n\n"
-              "Report only the command's exit status and the one-line JSON it "
-              "printed. Do not interpret the numbers.\n\n"
+              "The specification is a naunet autopilot combo. It MUST hold "
+              "`riskPct`, `maxConcurrent` and a `legs` array; each leg holds "
+              "`engine` (swing), `interval` (4h or 1h), `riskMul`, and any of "
+              "the swing knobs — swingDonchian, swingEmaFast, swingStopAtr, "
+              "swingTargetAtr, swingMaxHold, withTrendOnly, cooldownBars. Any "
+              "key outside that set is ignored by the evaluator, so inventing "
+              "one is a change that measures as no change at all.\n\n"
+              "Report only the command's exit status and the JSON it printed. "
+              "Do not interpret the numbers.\n\n"
               "Specification:\n" ,spec)))
 
   ; (c-measured window metric) — one measured quantity, exactly, for free.
@@ -237,9 +244,14 @@
        (m-do ($ "This candidate beat the incumbent on a held-out window it had "
                 "never been measured on.\n\n"
                 "1. Write its parameters to state/strategy.json as a JSON object "
-                "with the keys bin/strategy.py reads. Overwrite whatever is "
-                "there. This file is the bar every later round must beat, so it "
-                "must contain exactly one strategy and nothing else.\n"
+                "in the naunet combo shape — `riskPct`, `maxConcurrent`, and a "
+                "`legs` array — exactly as state/candidate.json holds them. "
+                "Overwrite whatever is there. This file is the bar every later "
+                "round must beat, so it must contain exactly one combo and "
+                "nothing else. It must NOT be written in the old "
+                "`fast`/`slow` shape: bin/benchmark.py dispatches on this "
+                "file's shape, so that would silently swap the evaluator back "
+                "to the retired momentum toy and throw the bar away.\n"
                 "2. Append one line of compact JSON to logs/ledger.jsonl with a "
                 "UTC timestamp, the held-out annualised return " ,scored
                 " as a ratio of the form n/10000, the fold " ,fold
@@ -263,11 +275,16 @@
     '(money-expensive
        (m-do ($ "Decide which single file this round should rewrite, given what "
                 "was just learned:\n\n" ,spec "\n\n"
-                "bin/strategy.py if the trading rule itself was wrong. "
-                "modules/money/ideas.rebis if the candidates being generated are "
-                "the limitation. modules/money/cycle.rebis if the loop is "
+                "modules/money/ideas.rebis if the candidates being generated "
+                "are the limitation. modules/money/cycle.rebis if the loop is "
                 "accepting or rejecting the wrong things. "
                 "modules/money/metrics.rebis if a measurement is misleading. "
+                "bin/naunet_combo.mjs if the EVALUATOR is what is wrong — the "
+                "universe, the fold calendar, or the portfolio walk.\n\n"
+                "Never answer with anything under ../naunet: the signal and "
+                "the sizing are imported from that repository read-only, and "
+                "it is not this system's to edit. A rule change belongs in the "
+                "combo config, which is what a candidate already is.\n\n"
                 "Reply with exactly one path and nothing else."))))
 
   ; (money-improve mandate) — the loop.

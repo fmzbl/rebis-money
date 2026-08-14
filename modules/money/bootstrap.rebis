@@ -51,6 +51,19 @@
   ; runs on it: preflight is a firing like any other, so a dead local model kills
   ; the run at line one and says so. The metered route is the only one nothing
   ; touches until the system is already hours into a round.
+  ;
+  ; `rebis` is checked beside it because `money-heal` runs `rebis check` over
+  ; every module, and a missing binary makes that command exit non-zero for a
+  ; reason that has nothing to do with the code it was checking.
+  ;
+  ; Installing is FORBIDDEN here, in those words, because of what happened when
+  ; it was not. `rebis` was absent, `rebis check` exited 1, an agent read that
+  ; as the repository being broken, and spent a turn proposing `sudo apt-get
+  ; install`, `make install`, and an edit to PATH — on a machine with no apt and
+  ; no Makefile. Whether a binary exists is a DETERMINISTIC question, and every
+  ; deterministic question this system hands to a model is a question it may
+  ; answer by improvising. The check states the fact and stops; making the fact
+  ; true is the supervisor's job, before the process starts.
   (~ money-preflight ()
     '(m-do ($ "Prepare this repository to run. Refuse rather than guess.\n"
               "1. Run `git status --porcelain --untracked-files=no`. If it "
@@ -62,10 +75,16 @@
               "3. List state/datasets/. If it holds no .json file, run "
               "`python3 bin/fetch_data.py BTC 1h 1000` to freeze one, and "
               "report `BROKEN: ` and the error if that fails.\n"
-              "4. Run `command -v claude`. If it prints nothing, report "
-              "`BROKEN: no claude binary on PATH`. The self-rewrite and the "
-              "idea mediation route through it, and without it those calls "
-              "fail in the middle of a round rather than here.\n"
+              "4. Run `command -v claude`, `command -v rebis` and "
+              "`command -v node`. If any prints nothing, report `BROKEN: no "
+              "<name> binary on PATH` and stop. Do NOT install anything, do "
+              "not invoke a package manager, and do not modify PATH. A missing "
+              "tool is a precondition for the supervisor to surface, never a "
+              "task for this run.\n"
+              "5. Run `ls ../naunet/src/trade/bot/backtest.ts`. If it is not "
+              "there, report `BROKEN: naunet not beside this repository`. The "
+              "evaluator imports its signal and sizing from there and measures "
+              "nothing without it. Do not clone it and do not edit it.\n"
               "Do nothing else. Do not backtest, edit code, or write state.\n"
               "Answer with exactly one line, IN YOUR REPLY — do not write it to "
               "any file, do not append it to a source file, and do not create "
@@ -89,10 +108,11 @@
   ; nothing wrong. Repairs cost what the repair costs.
   (~ money-heal ()
     '(m-do ($ "Check that this system is intact, and repair what is not.\n"
-              "1. Every .rebis file under modules/ must parse. Run "
-              "`rebis check` on each if the binary is on PATH; otherwise read "
-              "them and look for unbalanced parentheses or an unterminated "
-              "string.\n"
+              "1. Every .rebis file under modules/ must parse, and so must "
+              "main.rebis. Run `rebis check` on each. Preflight has already "
+              "established the binary is on PATH, so a non-zero exit here is a "
+              "broken FILE and never a missing tool — repair the file, and do "
+              "not install, build, or look for anything.\n"
               "2. Every .py file under bin/ must import without error: run "
               "`python3 -c 'import ast,sys; ast.parse(open(f).read())'` on each.\n"
               "3. state/phase, if present, must contain one of: ideas, "

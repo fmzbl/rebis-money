@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The outermost layer, and the only one that survives a reboot.
+
+  `bin/immortal.sh` restarts the PROGRAM. This restarts the SUPERVISOR — after
+  a logout, a reboot, a crash of the shell it was started from, or a kill. It is
+  the difference between "runs until something goes wrong with the machine" and
+  "runs".
+
+  Deliberately minimal. KeepAlive brings the supervisor back; everything about
+  when to give up, how long to wait, and what counts as a failure lives in the
+  script, where it is readable and testable. launchd knows nothing about this
+  system beyond how to start it.
+
+  Install:
+    cp bin/immortal.plist ~/Library/LaunchAgents/money.rebis.immortal.plist
+    launchctl load ~/Library/LaunchAgents/money.rebis.immortal.plist
+
+  Stop:
+    launchctl unload ~/Library/LaunchAgents/money.rebis.immortal.plist
+
+  The paths below are absolute because launchd has no working directory and no
+  login shell. For the same reason PATH is set explicitly: a LaunchAgent does
+  not read ~/.zshrc, so `kaos`, `rebis` and `claude` in ~/.cargo/bin are not on
+  PATH unless they are named here. That omission is the most common reason an
+  agent that works in a terminal does nothing under launchd.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>money.rebis.immortal</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/facu/code/rebis-money/bin/immortal.sh</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/facu/code/rebis-money</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/Users/facu/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>HOME</key>
+        <string>/Users/facu</string>
+    </dict>
+
+    <!-- Start at login, and start again whenever the supervisor exits.
+         The supervisor exits non-zero only when it has decided a person is
+         needed, so ThrottleInterval is what stops that becoming a hot loop. -->
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>300</integer>
+
+    <key>StandardOutPath</key>
+    <string>/Users/facu/code/rebis-money/logs/launchd.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/facu/code/rebis-money/logs/launchd.log</string>
+
+    <!-- A local 32B model at --think=max is the whole machine's GPU. Keep the
+         supervisor itself out of the way; the model host is scheduled on its
+         own terms and is unaffected by this. -->
+    <key>Nice</key>
+    <integer>5</integer>
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>
