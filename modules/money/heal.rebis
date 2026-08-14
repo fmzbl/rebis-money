@@ -1,0 +1,6 @@
+(~ money-heal ()
+    ; Attempt to clean working tree
+    (= attempt (bash "git stash"))
+    (if attempt
+        (return ($ "Healed" attempt))
+        (return ($ "Failed to heal" attempt)))) 
