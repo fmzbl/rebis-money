@@ -82,9 +82,19 @@ def main(argv):
     holding.parent.mkdir(parents=True, exist_ok=True)
     holding.write_text(json.dumps(spec, sort_keys=True))
     if kind == "combo":
-        # The naunet autopilot. Measured by its own signal and sizing code,
-        # against the symbols nothing has been tuned on — see bin/naunet_combo.mjs.
-        command = ["node", "--experimental-strip-types", "bin/naunet_combo.mjs",
+        # bin/measure.py, and NOT bin/naunet_combo.mjs, for the reason in this
+        # file's own docstring: the baseline has to be produced by the same
+        # instrument as the thing it is compared against.
+        #
+        # The two instruments disagree by up to 8.7% on the same config, so
+        # measuring the incumbent with the reference and its challengers with
+        # our engine would hand every candidate a bias worth more than most
+        # real improvements — and the ratchet would record that bias as
+        # progress, permanently, the first time a candidate cleared it.
+        #
+        # A candidate may also carry its OWN plan(); the reference cannot run
+        # one at all. There is only one instrument that can measure both sides.
+        command = [sys.executable, "bin/measure.py",
                    "--config", str(holding), "--group", "unselected",
                    "--fold", str(max(1, args.fold)), "--folds", str(max(1, args.folds))]
         if args.emit:
