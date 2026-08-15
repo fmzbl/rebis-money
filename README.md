@@ -64,11 +64,11 @@ ride with the repository rather than with whoever last read this file. An
 already-set environment variable still wins, so exporting one for a single run
 works as it always did.
 
-The budget matters more than it looks. The language's default is **256 macro
-expansions**, which this loop spends in about one round — a run without it
-starts, works, and stops early for a reason that looks nothing like "ran out of
-budget". That was previously a step a person had to know about, which meant the
-program was never right under anything that does not read a README.
+`settings.env` holds only what is true of *this* program — which model it talks
+to, which market it studies, that its loop never ends. It used to also carry an
+expansion budget, a nesting depth, a turn timeout and a context window, all of
+them there because a Kaos default was wrong for a long-running program. Each is
+now fixed in Kaos, where it fixes every such program rather than this one.
 
 `main.rebis` is the entry point and there is no wrapper script. **It asks nothing
 and it does not end.** Its first step is its own preflight, and every step of it
