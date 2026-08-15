@@ -4,18 +4,40 @@
 ;
 ; ── the roles, cheapest first ─────────────────────────────────────────────
 ;
-;   money-dumb        qwen3:4b        bounded mechanical triage — a
-;                                     transcription, a 0/1
-;   money-cheap       qwen3.8:27b     generation, where breadth is worth more
-;                                     than depth
-;   money-expert      deepseek-r1:32b reasoning: risk and research review
-;   money-expensive   deepseek-r1:32b the judgements measurement cannot check
+;   money-dumb        qwen3:4b     bounded mechanical triage — a
+;                                  transcription, a 0/1
+;   money-cheap       gemma4:12b   generation, where breadth is worth more
+;                                  than depth
+;   money-expert      gemma4:12b   reasoning: risk and research review
+;   money-expensive   gemma4:12b   the judgements measurement cannot check
 ;
-; Four names, three models, all of them local. `money-expert` and
-; `money-expensive` land on the same one, and that is deliberate rather than an
-; oversight waiting to be tidied: the names say what a call site is FOR, so they
-; stay right when the ladder underneath them changes, and splitting them again
-; is a line in this file rather than an edit to every caller.
+; Four names, two models, both local. Three of the names land on one model, and
+; that is deliberate rather than an oversight waiting to be tidied: the names
+; say what a call site is FOR, so they stay right when the ladder underneath
+; them changes, and splitting them again is a line in this file rather than an
+; edit to every caller.
+;
+; ── the ladder is sized to the card, and that is the whole constraint ─────
+;
+; This file named qwen3.8:27b and deepseek-r1:32b, and neither could run. The
+; server has 16GB of VRAM; their weights are 17.7GB and 19.9GB, so before a
+; single token of context they already do not fit. Ollama loaded what it could
+; and ran the rest on the CPU — `ollama ps` reported 9.9 of 23.1 GB resident —
+; and a one-word prompt took ten minutes. A round makes dozens of calls.
+;
+; So the rule for anything named here is arithmetic rather than taste:
+;
+;     WEIGHTS + KV CACHE  <=  VRAM
+;
+; gemma4:12b is 7.6GB, which leaves 8.4GB of a 16GB card for context and lets
+; qwen3:4b (2.5GB) stay resident beside it — so switching rungs costs nothing,
+; where a ladder of two 20GB models made every switch a full reload.
+;
+; The cache half of that sum is not automatic. Kaos asks for half of whatever
+; maximum a model reports, and gemma4 reports 256K — which would allocate a
+; cache larger than the weights and evict them. `settings.env` pins
+; KAOS_NUM_CTX for exactly this reason; a model added here without checking
+; that number will be slow in a way that looks like the model's fault.
 ;
 ; ── nothing here is metered, and the rule survives that ───────────────────
 ;
@@ -24,9 +46,9 @@
 ; system runs on one machine at 192.168.10.198.
 ;
 ; That removes the reason the rule below was written and not the rule. What is
-; scarce stopped being dollars and became TIME: deepseek-r1 is a reasoning model
-; that spends a long monologue before answering, and a round makes dozens of
-; calls. Putting it everywhere would not cost money, it would cost the night.
+; scarce stopped being dollars and became TIME, and on one card it is sharper
+; than a bill ever was: a rung that does not fit in VRAM does not cost more, it
+; costs minutes per call, and a round makes dozens of them.
 ;
 ; ── what the top rung is for, and how it stays rare ───────────────────────
 ;
@@ -88,8 +110,8 @@
   ; So the address is written here, three times, rather than assumed once in an
   ; environment variable that a LaunchAgent does not inherit — which is exactly
   ; the class of thing `bin/immortal.plist` already had to say about PATH.
-  (~ money-expert (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
-  (~ money-cheap (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
+  (~ money-expert (work) '(/ ollama:gemma4:12b\192.168.10.198:11434 ,work))
+  (~ money-cheap (work) '(/ ollama:gemma4:12b\192.168.10.198:11434 ,work))
   (~ money-dumb (work) '(/ ollama:qwen3:4b\192.168.10.198:11434 ,work))
 
   ; (money-expensive work) — the top of the ladder.
@@ -102,7 +124,7 @@
   ; reach for when being wrong is expensive, and reaching for it costs
   ; something. That the something is now minutes rather than money does not
   ; change which three sites qualify.
-  (~ money-expensive (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
+  (~ money-expensive (work) '(/ ollama:gemma4:12b\192.168.10.198:11434 ,work))
 
   ; The ticket universe is a research decision, not user configuration. Its
   ; implementation may change without changing the coordinator's intake.
