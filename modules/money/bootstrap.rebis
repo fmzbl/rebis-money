@@ -27,30 +27,61 @@
   ; wrapper that checked them meant the program could not be started any other
   ; way without silently skipping them.
   ;
-  ; The clean-tree check is the one that matters, and it is not tidiness.
+  ; The clean-tree step is the one that matters, and it is not tidiness.
   ; `money/rewrite` undoes a bad rewrite with `git checkout -- .` and
   ; `git clean -fd bin modules`, which is correct for a change this system made
   ; and destructive for a change a person made. It cannot tell them apart, so
-  ; the precondition is that there is nothing of anyone else's to lose.
+  ; the invariant it needs is: THERE IS NOTHING UNCOMMITTED TO LOSE.
   ;
-  ; Cost: one firing. It refuses rather than repairing, because every failure it
-  ; can see is one where guessing is worse than stopping.
+  ; That invariant is satisfiable, and for a long time this step did not satisfy
+  ; it — it REFUSED, reporting the file names and stopping the run. Which meant a
+  ; person editing one line of this repository halted a system whose entire
+  ; premise is that it does not halt: the supervisor restarted it, preflight
+  ; refused again on the same three files, and five short runs later the
+  ; supervisor concluded the machine needed a person and gave up. The guard
+  ; against losing work had become the most reliable way to stop the work.
+  ;
+  ; So it commits instead. A commit satisfies the invariant exactly — after it,
+  ; `git checkout -- .` has nothing of anyone's to discard — and it loses
+  ; nothing, because the change is in the history and recoverable by name. The
+  ; person who left the edit gets it back with `git log`; the run continues.
+  ; Stopping was never the safer of the two.
+  ;
+  ; `git add -A` rather than `-u`, because `git clean -fd bin modules` deletes
+  ; UNTRACKED files under those paths and the old check used
+  ; `--untracked-files=no` — so the one class of file the revert path could
+  ; actually destroy was the one class this step did not look at.
+  ;
+  ; ── what still stops the run, and why those are different ─────────────────
+  ;
+  ; A step refuses only when the program cannot fix the thing itself. A missing
+  ; binary and an absent naunet are both of those: no amount of reasoning here
+  ; puts them on the machine, and the supervisor is the layer that can.
+  ;
+  ; A failing healthcheck is NOT one of those, and treating it as one was the
+  ; same mistake in a second place. `money-heal` runs immediately after this and
+  ; exists precisely to repair a module that stopped parsing — so refusing here
+  ; halted the run one step before the repair that was written for it. It now
+  ; reports what it saw and lets heal have it; `money-usable` still stops the run
+  ; if heal comes back BROKEN, which is the honest place for that decision.
+  ;
+  ; Cost: one firing, plus a commit when there is something to commit.
   ;
   ; Step 4 is here because a missing model is a precondition failure that has no
-  ; other place to surface. `money/metabolism` routes three calls to a hosted
-  ; model through the `claude` binary, and a route with no binary behind it does
-  ; not fail loudly — it DECLINES, and a declined value in this language is
-  ; contagious and uncatchable (see `m-do` in money/canon). The failure would
-  ; therefore arrive mid-round, at the rewrite, hours in. Checking for the binary
-  ; costs one line and moves that to the start, where a person is still watching.
-  ; It is a check for reachability, not for authority: an expired session still
-  ; fails at the call.
+  ; other place to surface. A route with no binary behind it does not fail
+  ; loudly — it DECLINES, and a declined value in this language is contagious
+  ; and uncatchable (see `m-do` in money/canon), so the failure would arrive
+  ; mid-round rather than at the start. It is a check for reachability, not for
+  ; authority: an expired session still fails at the call.
   ;
-  ; Only that route is checked, and the asymmetry is the point rather than an
-  ; omission. An unreachable Ollama host needs no check because this very step
-  ; runs on it: preflight is a firing like any other, so a dead local model kills
-  ; the run at line one and says so. The metered route is the only one nothing
-  ; touches until the system is already hours into a round.
+  ; This check used to carry an argument for why only the hosted route needed
+  ; it — every other role ran on a local Ollama host, and preflight running on
+  ; that host meant a dead one killed the run at line one and said so. That
+  ; argument is gone: `money/metabolism` now routes every role through the
+  ; `claude` binary, so preflight itself cannot run without it and this step
+  ; catches the case where it can run but a later call could not. Which is the
+  ; weaker guarantee, and worth stating rather than leaving the old reasoning
+  ; standing over a ladder it no longer describes.
   ;
   ; `rebis` is checked beside it because `money-heal` runs `rebis check` over
   ; every module, and a missing binary makes that command exit non-zero for a
@@ -65,13 +96,19 @@
   ; answer by improvising. The check states the fact and stops; making the fact
   ; true is the supervisor's job, before the process starts.
   (~ money-preflight ()
-    '(m-do ($ "Prepare this repository to run. Refuse rather than guess.\n"
-              "1. Run `git status --porcelain --untracked-files=no`. If it "
-              "prints ANY line, stop immediately and report `REFUSED: "
-              "uncommitted changes` and the file names. This system reverts a "
-              "bad rewrite with `git checkout -- .`, which would discard them.\n"
-              "2. Run `python3 bin/healthcheck.py`. If it exits non-zero, "
-              "report `BROKEN: ` and its output.\n"
+    '(m-do ($ "Prepare this repository to run. Fix what you can; refuse only "
+              "what is named below as a refusal.\n"
+              "1. Run `git status --porcelain`. If it prints ANY line, run "
+              "`git add -A` and then `git commit -m \"checkpoint: uncommitted "
+              "work found at preflight\"`. Do NOT refuse and do NOT stop: this "
+              "system reverts a bad rewrite with `git checkout -- .` and "
+              "`git clean -fd bin modules`, and committing is what makes that "
+              "safe. Nothing is lost — the change is in the history. Then "
+              "carry on to step 2.\n"
+              "2. Run `python3 bin/healthcheck.py`. If it exits non-zero, do "
+              "NOT refuse: note its output on a second line of your reply and "
+              "carry on. The repair step runs immediately after this one and "
+              "is what fixes a file that stopped parsing.\n"
               "3. List state/datasets/. If it holds no .json file, run "
               "`python3 bin/fetch_data.py BTC 1h 1000` to freeze one, and "
               "report `BROKEN: ` and the error if that fails.\n"
@@ -85,18 +122,28 @@
               "there, report `BROKEN: naunet not beside this repository`. The "
               "evaluator imports its signal and sizing from there and measures "
               "nothing without it. Do not clone it and do not edit it.\n"
-              "Do nothing else. Do not backtest, edit code, or write state.\n"
-              "Answer with exactly one line, IN YOUR REPLY — do not write it to "
-              "any file, do not append it to a source file, and do not create "
-              "one: `READY`, or `REFUSED: …`, or `BROKEN: …`. Observed failure: "
-              "an agent given this instruction appended the word READY to the "
-              "end of main.rebis, which is the program it was checking.")))
+              "Beyond the commit in step 1 and the fetch in step 3, do nothing "
+              "else: do not backtest, do not edit code, do not write state.\n"
+              "Answer IN YOUR REPLY — do not write it to any file, do not "
+              "append it to a source file, and do not create one. The FIRST "
+              "line is the verdict and is either `READY` or `BROKEN: …`, and "
+              "only steps 4 and 5 may produce `BROKEN`. Anything you had to "
+              "fix or noticed along the way goes on the lines after it. "
+              "Observed failure: an agent given this instruction appended the "
+              "word READY to the end of main.rebis, which is the program it "
+              "was checking.")))
 
   ; (money-may-start report) — did preflight say READY? 0 or 1.
+  ;
+  ; The FIRST line, deliberately. Preflight now reports what it repaired
+  ; underneath its verdict, and a gate reading the whole report can be talked
+  ; out of a `READY` by the sentence below it describing the thing that is no
+  ; longer wrong.
   (~ money-may-start (report)
     '(m-binary ($ ,report
-                  "\n\nDoes the line above say READY, as opposed to REFUSED or "
-                  "BROKEN?")))
+                  "\n\nDoes the FIRST line above say READY, as opposed to "
+                  "BROKEN? Ignore every line after the first: those describe "
+                  "work already done, not a reason to stop.")))
 
   ; (money-heal) — make the repository runnable, or say why it is not.
   ;

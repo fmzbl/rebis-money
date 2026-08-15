@@ -36,7 +36,6 @@ is comparable for free and `-0.3714` is a diagnostic.
 ## Start
 
 ```bash
-git commit -am "before a run"              # the preflight refuses a dirty tree
 set -a; . ./settings.env.example; set +a   # the expansion budget, above all
 kaos rebis run --allow-tools main.rebis
 ```
@@ -47,14 +46,23 @@ about one round — it will start, work, and stop early for a reason that looks
 nothing like "ran out of budget".
 
 `main.rebis` is the entry point and there is no wrapper script. **It asks nothing
-and it does not end.** Its first step is its own preflight: it refuses to start on
-a tree with uncommitted changes — because `money/rewrite` undoes a bad rewrite
-with `git checkout -- .`, which would discard them — then checks the code is
-intact, freezes a dataset if none exists, and checks that the `claude` binary is
-on PATH. That last one is a precondition rather than tidiness: three calls route
-through it (see [Model roles](#model-roles)) and a route with nothing behind it
-declines rather than failing loudly, so an absent binary would surface hours in,
-at the rewrite, instead of at the start.
+and it does not end.** Its first step is its own preflight, and every step of it
+that *can* fix what it finds now does: a tree with uncommitted changes is
+committed rather than refused (`money/rewrite` undoes a bad rewrite with `git
+checkout -- .`, and committing is what makes that safe — nothing is lost, it is
+in the history); a failing healthcheck is handed to the repair step that runs
+immediately after; a missing dataset is frozen.
+
+It stops for exactly two things, both of which the program cannot fix from
+inside itself: a `claude`, `rebis` or `node` binary that is not on PATH, and a
+naunet checkout that is not beside this repository. Those want a person, and the
+supervisor's give-up rule is how a person gets told.
+
+That asymmetry is the point. Refusing on a dirty tree was the single most
+reliable way to stop this system: edit one line of the repository, and the
+supervisor would restart into the same refusal five times and conclude the
+machine needed attention. A guard against losing work is not worth having if it
+is also the thing that ends the run.
 
 After that it runs until you stop it. Ctrl-C, a kill, a crash: all of them are
 fine, and none of them lose ground. `state/strategy.json` holds the incumbent,
@@ -98,26 +106,44 @@ All model choices are centralized in
 
 | role | model | purpose |
 |---|---|---|
-| expensive | `claude:opus5` | the three decisions a backtest cannot check |
-| expert | `ollama:deepseek-r1:32b` | risk and research review |
-| cheap | `ollama:qwen3.6:35b` | strategy hypothesis generation |
-| dumb | `ollama:qwen3:4b` | bounded mechanical triage |
+| expensive | `claude:opus` | the three decisions a backtest cannot check |
+| expert | `claude:sonnet` | risk and research review |
+| cheap | `claude:sonnet` | strategy hypothesis generation |
+| dumb | `claude:haiku` | bounded mechanical triage |
 
-The three local roles run against whatever `OLLAMA_HOST` points at; only
-`money-dumb` pins a server address of its own, and that address appears once, in
-that role macro. No other Rebis file names a provider, model, or IP address.
+Four names, three models: `cheap` and `expert` land on the same one. The names
+say what a call site is *for*, so they stay right when the ladder underneath
+them changes, and splitting them again later is a line in `metabolism.rebis`
+rather than an edit to every caller.
+
+`claude:opus` resolves to an exact model id inside Kaos. `claude:sonnet` and
+`claude:haiku` are passed through as written and follow the CLI's current
+generation, so a new release moves them without this repository changing — write
+the exact id (`claude:claude-sonnet-5`) in the role macro if a run has to be
+comparable against one from last week. No other Rebis file names a provider or a
+model.
+
+The fallback in `settings.env.example` is not a minor setting either: every call
+no role macro wraps runs there, and that is most of a round — the tool agents
+that read and write the repository, the 0/1 gates in `money/canon`, and the
+arrows in `money/cycle`.
 
 ### When the expensive one fires
 
-`money-expensive` is the only role that is not local and the only one that costs
-money by the call, so what governs it is a property of the call rather than an
-argument about importance. Both halves have to hold: **a backtest cannot catch a
-wrong answer here**, and **a wrong answer costs more than the call**.
+This ladder used to be three local ollama models with one hosted call at the
+top, and the rule below was the gate on spending money at all. It is now a gate
+on spending *Opus* money: every role is hosted, so a round that once cost one
+metered call and thirty free ones costs thirty-one metered calls, most of them
+at the bottom of the ladder.
+
+What governs the top rung is a property of the call rather than an argument
+about importance. Both halves have to hold: **a backtest cannot catch a wrong
+answer here**, and **a wrong answer costs more than the call**.
 
 The first half is the one that keeps it rare. Almost every judgement in this
 system is checked by measurement — a bad candidate is rejected by a holdout it
-was never measured on, and being wrong costs one round. Those stay local, and
-the gates are precisely why they can.
+was never measured on, and being wrong costs one round. Those stay on the lower
+rungs, and the gates are precisely why they can.
 
 Three places pass both, and they are named in `metabolism.rebis` rather than
 left to whoever edits a module next:
@@ -131,7 +157,7 @@ left to whoever edits a module next:
 The first two are rare by construction: a round only reaches them after a
 candidate has already beaten the incumbent out of sample.
 
-Everything else stays local — the tool agents, the 0/1 readings, and the risk
+Everything else stays below it — the tool agents, the 0/1 readings, and the risk
 invariant that runs after every arrow. Those are the calls a round makes dozens
 of, and they are mechanical.
 

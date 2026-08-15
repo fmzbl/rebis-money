@@ -1,0 +1,11 @@
+root
+  x = 10
+  note "Outer run starting with x=10"
+  
+  run nested as:
+    <-> x
+    note "Nested run received x=$x"
+    x = 20
+    note "Nested run changed x to 20"
+    
+  note "Outer run after nested: x=$x"

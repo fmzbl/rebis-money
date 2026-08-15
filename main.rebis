@@ -31,11 +31,17 @@
 ;
 ; ── the ordering ──────────────────────────────────────────────────────────
 ;
-; Preflight, repair, resume, then work. Preflight refuses a dirty tree before a
-; self-rewriting system can revert over someone's uncommitted changes; repair
-; comes before anything reasons, because a run that cannot verify itself has no
-; business forming a conclusion; and the invariant needs a mandate in scope
-; before the first arrow it guards.
+; Preflight, repair, resume, then work. Preflight COMMITS a dirty tree rather
+; than refusing it — a self-rewriting system reverts with `git checkout -- .`,
+; and committing is what makes that safe without stopping a loop whose premise
+; is that it does not stop; repair comes before anything reasons, because a run
+; that cannot verify itself has no business forming a conclusion; and the
+; invariant needs a mandate in scope before the first arrow it guards.
+;
+; The refusal branch below is still reachable, and now only for the two things
+; the program genuinely cannot fix: a binary that is not on PATH, and a naunet
+; checkout that is not beside this repository. Those want a person, and the
+; supervisor's five-short-runs rule is how a person is eventually told.
 (
   (# money/cycle)
 
