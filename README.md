@@ -146,12 +146,15 @@ All model choices are centralized in
 | role | model | calls/round | purpose |
 |---|---|---|---|
 | dumb | `qwen3.8:27b` | — | bounded mechanical triage |
-| cheap | `deepseek-r1:32b` | 6 | the idea lenses |
+| cheap | `qwen3.8:27b` | 6 | the idea lenses |
 | expert | `deepseek-r1:32b` | — | risk and research review |
 | expensive | `deepseek-r1:32b` | 3 | the judgements a backtest cannot check |
 | *ambient* (`settings.env`) | `qwen3.8:27b` | ~21 | tool agents, gates, arrows |
 
-Roughly **70% qwen / 30% deepseek by call**. Nine calls reason, twenty-one work.
+**Three of a round's thirty calls reason; twenty-seven work.** A tenth by call —
+and roughly 40% by wall clock, because the reasoner is 3.6× slower per token and
+writes more of them. Which of those is "the split" depends on what is scarce,
+and here that is time.
 
 Measured on this hardware, at a window of 8192:
 
@@ -160,26 +163,23 @@ Measured on this hardware, at a window of 8192:
 | `qwen3.8:27b` | 18.2 GB | 76% | **10.1 tok/s** |
 | `deepseek-r1:32b` | 22.3 GB | 70% | **2.8 tok/s** (load 55.6 s) |
 
-**The split is placed, not sprinkled**, and that matters more than the ratio.
-Neither model fits the 16 GB card whole and they certainly do not fit together,
-so every crossing is an eviction and a load from disk. A round drawing each call
-at random from a 70/30 mix would cross about twelve times — eleven minutes a
-round spent moving weights and nothing else.
+**Where the reasoning sits matters more than the ratio.** Neither model fits the
+16 GB card whole and they do not fit together, so every crossing is an eviction
+and a load from disk. A 70/30 mix drawn per call would cross about twelve times
+a round — eleven minutes spent moving weights and nothing else. Placed instead
+where it is few and contiguous, it crosses three times.
 
-The per-token gap is the other half of the bill and is larger than it looks:
-deepseek is 3.6× slower per token *and* writes more of them, because it reasons
-first. Asked to count to forty it produced 776 tokens and took five and a half
-minutes.
+`money/ideas` is the clearest case: its mediation runs on deepseek while the six
+lenses beneath it stay on qwen, because routing is lexical and the inner
+`money-cheap` wins for each branch. One reasoning call, six cheap ones, one
+crossing.
 
-So the thirty percent sits where it is contiguous. `money/ideas` fires the
-mediation and its six lenses together — seven of the nine deepseek calls in one
-block — and `c-what-to-change` and `w-propose` are one call each. **Three
-crossings a round instead of twelve.**
-
-If the reloading dominates anyway, move `money-cheap` back to qwen3.8: that
-takes deepseek to three calls and one crossing, at the cost of the lenses'
-reasoning. One line in `metabolism.rebis`. Watch `ollama ps`, and the `note`
-Kaos prints when a model has been displaced from the GPU.
+**The lever, in the other direction.** If a round finishes fast enough that the
+lenses are worth reasoning over, move `money-cheap` to deepseek: six more
+reasoning calls, a tenth becomes three tenths by call, and the round grows by
+roughly half an hour at the rates above. One line in `metabolism.rebis`. Measure
+a round first — `ollama ps`, and the `note` Kaos prints when a model has been
+displaced from the GPU, are what say where the time went.
 
 ### When the top rung fires
 

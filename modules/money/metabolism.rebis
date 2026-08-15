@@ -6,17 +6,23 @@
 ;
 ;   money-dumb        qwen3.8:27b       bounded mechanical triage — a
 ;                                       transcription, a 0/1
-;   money-cheap       deepseek-r1:32b   generation, where breadth is worth
+;   money-cheap       qwen3.8:27b       generation, where breadth is worth
 ;                                       more than depth
 ;   money-expert      deepseek-r1:32b   reasoning: risk and research review
 ;   money-expensive   deepseek-r1:32b   the judgements measurement cannot check
 ;
-; Two models, and the split is roughly 70% qwen / 30% deepseek BY CALL. A round
-; makes about thirty: six idea lenses on `money-cheap`, three judgements on
-; `money-expensive`, and twenty-odd everything else — the tool agents that read
-; and write the repository, the 0/1 gates in money/canon, the arrows in
-; money/cycle — which run at the ambient model in `settings.env`. So nine calls
-; reason and twenty-one work, and that is the thirty percent.
+; Two models. THREE of a round's thirty calls reason and twenty-seven work — a
+; tenth by call, and about forty percent BY WALL CLOCK, because the reasoner is
+; 3.6x slower per token and writes more of them. Which of those two numbers is
+; "the split" depends on what is scarce, and on this hardware what is scarce is
+; time.
+;
+; The lenses were on deepseek and are not any more. Six reasoning calls to
+; generate candidates is the most defensible place to spend it — a candidate the
+; system never proposes is one no backtest can reject — and it was also, at 2.8
+; tok/s with a reasoner's token count, over half the round. `money-expert` keeps
+; the route so a caller that wants deliberation still has one to name; nothing
+; calls it today.
 ;
 ; ── the split is placed, not sprinkled ────────────────────────────────────
 ;
@@ -40,14 +46,15 @@
 ; took five and a half minutes. That is the cost of the thirty percent, and it
 ; is the reason the thirty percent is only the calls that are worth it.
 ;
-; So the thirty percent is placed where it is CONTIGUOUS. `money/ideas` fires
-; the mediation and its six lenses together, which is seven of the nine
-; deepseek calls in one block; `c-what-to-change` and `w-propose` are the other
-; two, and each is a single call. Three crossings a round instead of twelve.
+; So the reasoning is placed where it is FEW and contiguous. `money/ideas` fires
+; its mediation on deepseek while the six lenses beneath it stay on qwen —
+; nesting demotes them explicitly, see the lexical-routing note below — and
+; `c-what-to-change` and `w-propose` are one call each. Three deepseek calls,
+; and the crossings that come with them.
 ;
-; That is the whole design constraint, and it is why the ratio alone is not the
+; That is the whole design constraint, and it is why a ratio alone is not the
 ; specification. A 70/30 mix drawn per call is the same two models, the same
-; arithmetic, and four times the reloading.
+; arithmetic, and four times the reloading for no more thinking.
 ;
 ; ── what each model is FOR, given that ────────────────────────────────────
 ;
@@ -61,13 +68,14 @@
 ; answering a gate with one character. Mechanical, high-volume, and checked by
 ; something other than itself.
 ;
-; ── if the reloading dominates ────────────────────────────────────────────
+; ── the lever, in the other direction ─────────────────────────────────────
 ;
-; Move `money-cheap` back to qwen3.8. That takes deepseek to three calls a round
-; — ten percent — and to a single crossing, and it costs the lenses their
-; reasoning. It is one line, and it is the honest lever if a round is spending
-; more time loading than thinking. Watch `ollama ps` and the `note` Kaos prints
-; when a model is displaced from the GPU.
+; If a round finishes fast enough that the lenses are worth reasoning over, move
+; `money-cheap` to deepseek. That is six more reasoning calls, a tenth becomes
+; three tenths by call, and the round grows by roughly half an hour at the rates
+; above. It is one line. Measure a round first — `ollama ps` and the `note` Kaos
+; prints when a model is displaced from the GPU are what tell you where the time
+; actually went.
 ;
 ; ── routing is lexical, which is a trap worth naming ──────────────────────
 ;
@@ -79,7 +87,7 @@
 ; shape that was wanted; without the nesting it is seven expensive calls.
 (
   (~ money-expert (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
-  (~ money-cheap (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
+  (~ money-cheap (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
   (~ money-dumb (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
 
   ; (money-expensive work) — the top of the ladder.
