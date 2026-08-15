@@ -67,21 +67,18 @@
   ;
   ; Cost: one firing, plus a commit when there is something to commit.
   ;
-  ; Step 4 is here because a missing model is a precondition failure that has no
-  ; other place to surface. A route with no binary behind it does not fail
-  ; loudly — it DECLINES, and a declined value in this language is contagious
-  ; and uncatchable (see `m-do` in money/canon), so the failure would arrive
-  ; mid-round rather than at the start. It is a check for reachability, not for
-  ; authority: an expired session still fails at the call.
+  ; Step 4 no longer looks for `claude`, and that is a deletion rather than an
+  ; oversight. Every role in `money/metabolism` is now a local model on one
+  ; host, so there is no hosted binary to be missing — and a check for a tool
+  ; nothing routes to is worse than no check: it REFUSES a machine that is
+  ; perfectly able to do the work, which is the failure this whole file was
+  ; rewritten to stop making.
   ;
-  ; This check used to carry an argument for why only the hosted route needed
-  ; it — every other role ran on a local Ollama host, and preflight running on
-  ; that host meant a dead one killed the run at line one and said so. That
-  ; argument is gone: `money/metabolism` now routes every role through the
-  ; `claude` binary, so preflight itself cannot run without it and this step
-  ; catches the case where it can run but a later call could not. Which is the
-  ; weaker guarantee, and worth stating rather than leaving the old reasoning
-  ; standing over a ladder it no longer describes.
+  ; The model host needs no check of its own for the reason the old comment
+  ; gave about Ollama and then lost when the ladder went hosted: preflight is a
+  ; firing like any other, so it runs on that host. A host that is down kills
+  ; this step at line one and says so, which is the earliest and clearest place
+  ; it could possibly surface.
   ;
   ; `rebis` is checked beside it because `money-heal` runs `rebis check` over
   ; every module, and a missing binary makes that command exit non-zero for a
@@ -112,12 +109,11 @@
               "3. List state/datasets/. If it holds no .json file, run "
               "`python3 bin/fetch_data.py BTC 1h 1000` to freeze one, and "
               "report `BROKEN: ` and the error if that fails.\n"
-              "4. Run `command -v claude`, `command -v rebis` and "
-              "`command -v node`. If any prints nothing, report `BROKEN: no "
-              "<name> binary on PATH` and stop. Do NOT install anything, do "
-              "not invoke a package manager, and do not modify PATH. A missing "
-              "tool is a precondition for the supervisor to surface, never a "
-              "task for this run.\n"
+              "4. Run `command -v rebis` and `command -v node`. If either "
+              "prints nothing, report `BROKEN: no <name> binary on PATH` and "
+              "stop. Do NOT install anything, do not invoke a package manager, "
+              "and do not modify PATH. A missing tool is a precondition for "
+              "the supervisor to surface, never a task for this run.\n"
               "5. Run `ls ../naunet/src/trade/bot/backtest.ts`. If it is not "
               "there, report `BROKEN: naunet not beside this repository`. The "
               "evaluator imports its signal and sizing from there and measures "

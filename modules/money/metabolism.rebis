@@ -1,16 +1,34 @@
 ; money/metabolism — the only place model names or a network endpoint appear.
 ; Every other money module uses the role symbols below.  This keeps routing
-; reviewable and makes moving the small local model a one-line change.
+; reviewable and makes changing the ladder a one-line edit.
 ;
 ; ── the roles, cheapest first ─────────────────────────────────────────────
 ;
-;   money-dumb        bounded mechanical triage — a transcription, a 0/1
-;   money-cheap       generation, where breadth is worth more than depth
-;   money-expert      local reasoning: risk and research review
-;   money-expensive   claude:opus5. Hosted and metered — the only role in this
-;                     file that costs money by the call.
+;   money-dumb        qwen3:4b        bounded mechanical triage — a
+;                                     transcription, a 0/1
+;   money-cheap       qwen3.8:27b     generation, where breadth is worth more
+;                                     than depth
+;   money-expert      deepseek-r1:32b reasoning: risk and research review
+;   money-expensive   deepseek-r1:32b the judgements measurement cannot check
 ;
-; ── what the expensive one is for, and how it stays rare ──────────────────
+; Four names, three models, all of them local. `money-expert` and
+; `money-expensive` land on the same one, and that is deliberate rather than an
+; oversight waiting to be tidied: the names say what a call site is FOR, so they
+; stay right when the ladder underneath them changes, and splitting them again
+; is a line in this file rather than an edit to every caller.
+;
+; ── nothing here is metered, and the rule survives that ───────────────────
+;
+; `money-expensive` was `claude:opus5` — hosted, and the only role that cost
+; money by the call. It is local now, so the ladder bills nothing and the whole
+; system runs on one machine at 192.168.10.198.
+;
+; That removes the reason the rule below was written and not the rule. What is
+; scarce stopped being dollars and became TIME: deepseek-r1 is a reasoning model
+; that spends a long monologue before answering, and a round makes dozens of
+; calls. Putting it everywhere would not cost money, it would cost the night.
+;
+; ── what the top rung is for, and how it stays rare ───────────────────────
 ;
 ; A role that is simply "the good one" ends up on everything, because every
 ; call site can argue that it matters. So the rule is a property of the CALL
@@ -19,11 +37,11 @@
 ;   1. A BACKTEST CANNOT CATCH A WRONG ANSWER HERE. Nearly every judgement in
 ;      this system is checked by measurement — a bad candidate is rejected by a
 ;      holdout it was never measured on, and being wrong costs one round. Those
-;      stay local, and the gates are the reason they can.
+;      stay on the lower rungs, and the gates are the reason they can.
 ;
-;   2. A WRONG ANSWER COSTS MORE THAN THE CALL. A judgement that misdirects the
-;      thirty calls after it, or that changes the system itself, is worth the
-;      price of getting it right.
+;   2. A WRONG ANSWER COSTS MORE THAN THE ANSWER. A judgement that misdirects
+;      the thirty calls after it, or that changes the system itself, is worth
+;      waiting for.
 ;
 ; Three places pass both, and they are named here rather than left to whoever
 ; edits a module next:
@@ -44,9 +62,9 @@
 ;                                    on. Only the winner is ever measured; the
 ;                                    five it discards are not revisited.
 ;
-; Everything else stays local: the tool agents, the 0/1 readings, and the risk
-; invariant that runs after every arrow. Those are the calls a round makes
-; dozens of, and they are mechanical.
+; Everything else stays below it: the tool agents, the 0/1 readings, and the
+; risk invariant that runs after every arrow. Those are the calls a round makes
+; dozens of, they are mechanical, and they are why the round finishes at all.
 ;
 ; ── routing is lexical, which is a trap worth naming ──────────────────────
 ;
@@ -74,12 +92,17 @@
   (~ money-cheap (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
   (~ money-dumb (work) '(/ ollama:qwen3:4b\192.168.10.198:11434 ,work))
 
-  ; (money-expensive work) — the one role that is not local.
+  ; (money-expensive work) — the top of the ladder.
   ;
-  ; Not a fallback and not a default: if a call can be answered by a model
-  ; running on the machine, it is answered there. See the rule above before
-  ; adding a fourth site.
-  (~ money-expensive (work) '(/ claude:opus5 ,work))
+  ; Not a fallback and not a default: if a call can be answered a rung down, it
+  ; is answered a rung down. See the rule above before adding a fourth site.
+  ;
+  ; The name outlived its literal meaning — nothing here is billed — and it is
+  ; kept because what it says about the CALL is still true: this is the rung you
+  ; reach for when being wrong is expensive, and reaching for it costs
+  ; something. That the something is now minutes rather than money does not
+  ; change which three sites qualify.
+  (~ money-expensive (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
 
   ; The ticket universe is a research decision, not user configuration. Its
   ; implementation may change without changing the coordinator's intake.

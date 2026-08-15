@@ -76,12 +76,14 @@ that *can* fix what it finds does: a tree with uncommitted changes is committed
 rather than refused (`money/rewrite` undoes a bad rewrite with `git checkout --
 .`, and committing is what makes that safe — nothing is lost, it is in the
 history); a failing healthcheck is handed to the repair step that runs
-immediately after; a missing dataset is frozen. It then checks that the `claude`
-binary is on PATH.
+immediately after; a missing dataset is frozen. It then checks that `rebis` and
+`node` are on PATH, and that naunet sits beside this repository.
 
-The binary check is a precondition rather than tidiness: a route with nothing
-behind it declines rather than failing loudly, so an absent binary would surface
-hours in, at the rewrite, instead of at the start.
+Those are preconditions rather than tidiness, and they are the only two things
+that still refuse: the program cannot put a missing binary on the machine, so
+stopping and saying so is the honest response. It no longer looks for `claude` —
+nothing routes there now, and a check for a tool nothing uses would refuse a
+machine perfectly able to do the work.
 
 Refusing on a dirty tree was the single most reliable way to stop this system:
 edit one line, and the supervisor restarts into the same refusal five times and
@@ -142,10 +144,16 @@ All model choices are centralized in
 
 | role | model | purpose |
 |---|---|---|
-| expensive | `claude:opus5` | the three decisions a backtest cannot check |
-| expert | `ollama:deepseek-r1:32b` | risk and research review |
-| cheap | `ollama:qwen3.8:27b` | strategy hypothesis generation |
-| dumb | `ollama:qwen3:4b` | bounded mechanical triage |
+| expensive | `deepseek-r1:32b` | the three decisions a backtest cannot check |
+| expert | `deepseek-r1:32b` | risk and research review |
+| cheap | `qwen3.8:27b` | strategy hypothesis generation |
+| dumb | `qwen3:4b` | bounded mechanical triage |
+
+Four names, three models, **all local** — one host, nothing metered, no API key
+anywhere in this repository. `expert` and `expensive` land on the same one; the
+names say what a call site is *for*, so they stay right when the ladder changes
+and splitting them again is a line in `metabolism.rebis` rather than an edit to
+every caller.
 
 All three local roles pin their host explicitly, in the role macro and nowhere
 else. That is deliberate rather than repetitive: an unpinned role resolves to
@@ -154,17 +162,23 @@ declines rather than failing loudly — which surfaces later as a name that stan
 for nothing, far from the line that caused it. No other Rebis file names a
 provider, model, or address.
 
-### When the expensive one fires
+### When the top rung fires
 
-`money-expensive` is the only role that is not local and the only one that costs
-money by the call, so what governs it is a property of the call rather than an
-argument about importance. Both halves have to hold: **a backtest cannot catch a
-wrong answer here**, and **a wrong answer costs more than the call**.
+`money-expensive` was `claude:opus5` — hosted, and the only role that cost money
+by the call. It is local now, which removes the reason the rule below was
+written but not the rule. What is scarce stopped being dollars and became
+**time**: `deepseek-r1` spends a long monologue before answering, and a round
+makes dozens of calls. Putting it everywhere would not cost money, it would cost
+the night.
+
+So what governs it is still a property of the call rather than an argument about
+importance. Both halves have to hold: **a backtest cannot catch a wrong answer
+here**, and **a wrong answer costs more than the answer**.
 
 The first half is the one that keeps it rare. Almost every judgement in this
 system is checked by measurement — a bad candidate is rejected by a holdout it
-was never measured on, and being wrong costs one round. Those stay local, and
-the gates are precisely why they can.
+was never measured on, and being wrong costs one round. Those stay on the lower
+rungs, and the gates are precisely why they can.
 
 Three places pass both, and they are named in `metabolism.rebis` rather than
 left to whoever edits a module next:
