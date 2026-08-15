@@ -76,15 +76,15 @@ that *can* fix what it finds does: a tree with uncommitted changes is committed
 rather than refused (`money/rewrite` undoes a bad rewrite with `git checkout --
 .`, and committing is what makes that safe — nothing is lost, it is in the
 history); a failing healthcheck is handed to the repair step that runs
-immediately after; a missing dataset is frozen. It then checks that `claude`,
-`rebis` and `node` are on PATH, and that naunet sits beside this repository.
+immediately after; a missing dataset is frozen. It then checks that `rebis` and
+`node` are on PATH, and that naunet sits beside this repository.
 
 Those are preconditions rather than tidiness, and they are the only things that
 still refuse: the program cannot put a missing binary on the machine, so
-stopping and saying so is the honest response. The `claude` check in particular
-tracks the ladder — a route with no binary behind it declines rather than
-erroring, so an absent one would surface hours in, at the rewrite, instead of at
-the start.
+stopping and saying so is the honest response. The binary list tracks the model
+ladder — it has been wrong in both directions across this repository's history,
+because a check that outlives the route it guarded refuses a working machine,
+and a missing one lets a dead route surface hours in, at the rewrite.
 
 Refusing on a dirty tree was the single most reliable way to stop this system:
 edit one line, and the supervisor restarts into the same refusal five times and
@@ -143,34 +143,43 @@ endpoint](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/inf
 All model choices are centralized in
 `modules/money/metabolism.rebis`:
 
-| role | model | purpose |
-|---|---|---|
-| expensive | `claude:opus5` | the three decisions a backtest cannot check |
-| expert | `claude:sonnet` | risk and research review |
-| cheap | `claude:sonnet` | strategy hypothesis generation |
-| dumb | `claude:haiku` | bounded mechanical triage |
+| role | model | calls/round | purpose |
+|---|---|---|---|
+| dumb | `qwen3.8:27b` | — | bounded mechanical triage |
+| cheap | `deepseek-r1:32b` | 6 | the idea lenses |
+| expert | `deepseek-r1:32b` | — | risk and research review |
+| expensive | `deepseek-r1:32b` | 3 | the judgements a backtest cannot check |
+| *ambient* (`settings.env`) | `qwen3.8:27b` | ~21 | tool agents, gates, arrows |
 
-Four names, three models. `cheap` and `expert` land on the same one; the names
-say what a call site is *for*, so they stay right when the ladder changes and
-splitting them again is a line in `metabolism.rebis` rather than an edit to
-every caller. The ambient default in `settings.env` tracks `cheap` — it catches
-every unrouted call, which is most of a round, and a default of the top rung
-would put Opus on the thirty mechanical calls this file carefully reserves it
-away from.
+Roughly **70% qwen / 30% deepseek by call**. Nine calls reason, twenty-one work.
 
-`claude:opus5` resolves to an exact model id inside Kaos. `claude:sonnet` and
-`claude:haiku` pass through as written and follow the CLI's current generation,
-so a release moves them without this repository changing — write the exact id
-(`claude:claude-sonnet-5`) in the role macro if a run has to be comparable
-against one from last week.
+Measured on this hardware, at a window of 8192:
 
-**Switching rungs is free here.** This ladder ran locally for a while, and there
-the constraint was residency rather than price: ollama evicts what does not fit,
-so every rung change was a disk reload — one measured at 4m20s — and a reload
-plus generation ran past the turn timeout, which returns *nothing*, which is
-contagious. Hosted models have no eviction and no cold load, so the ladder can
-be shaped by what each call needs instead of by what a card can hold. What comes
-back in exchange is the bill.
+| model | loaded | on GPU | speed |
+|---|---|---|---|
+| `qwen3.8:27b` | 18.2 GB | 76% | **10.1 tok/s** |
+| `deepseek-r1:32b` | 22.3 GB | 70% | **2.8 tok/s** (load 55.6 s) |
+
+**The split is placed, not sprinkled**, and that matters more than the ratio.
+Neither model fits the 16 GB card whole and they certainly do not fit together,
+so every crossing is an eviction and a load from disk. A round drawing each call
+at random from a 70/30 mix would cross about twelve times — eleven minutes a
+round spent moving weights and nothing else.
+
+The per-token gap is the other half of the bill and is larger than it looks:
+deepseek is 3.6× slower per token *and* writes more of them, because it reasons
+first. Asked to count to forty it produced 776 tokens and took five and a half
+minutes.
+
+So the thirty percent sits where it is contiguous. `money/ideas` fires the
+mediation and its six lenses together — seven of the nine deepseek calls in one
+block — and `c-what-to-change` and `w-propose` are one call each. **Three
+crossings a round instead of twelve.**
+
+If the reloading dominates anyway, move `money-cheap` back to qwen3.8: that
+takes deepseek to three calls and one crossing, at the cost of the lenses'
+reasoning. One line in `metabolism.rebis`. Watch `ollama ps`, and the `note`
+Kaos prints when a model has been displaced from the GPU.
 
 ### When the top rung fires
 

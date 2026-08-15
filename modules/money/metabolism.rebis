@@ -4,90 +4,70 @@
 ;
 ; ── the roles, cheapest first ─────────────────────────────────────────────
 ;
-;   money-dumb        claude:haiku    bounded mechanical triage — a
-;                                     transcription, a 0/1
-;   money-cheap       claude:sonnet   generation, where breadth is worth more
-;                                     than depth
-;   money-expert      claude:sonnet   reasoning: risk and research review
-;   money-expensive   claude:opus5    the judgements measurement cannot check
+;   money-dumb        qwen3.8:27b       bounded mechanical triage — a
+;                                       transcription, a 0/1
+;   money-cheap       deepseek-r1:32b   generation, where breadth is worth
+;                                       more than depth
+;   money-expert      deepseek-r1:32b   reasoning: risk and research review
+;   money-expensive   deepseek-r1:32b   the judgements measurement cannot check
 ;
-; Four names, three models. `money-cheap` and `money-expert` land on the same
-; one, and that is deliberate rather than an oversight waiting to be tidied: the
-; names say what a call site is FOR, so they stay right when the ladder
-; underneath them changes, and splitting them again is a line in this file
-; rather than an edit to every caller.
+; Two models, and the split is roughly 70% qwen / 30% deepseek BY CALL. A round
+; makes about thirty: six idea lenses on `money-cheap`, three judgements on
+; `money-expensive`, and twenty-odd everything else — the tool agents that read
+; and write the repository, the 0/1 gates in money/canon, the arrows in
+; money/cycle — which run at the ambient model in `settings.env`. So nine calls
+; reason and twenty-one work, and that is the thirty percent.
 ;
-; ── switching is free here, and that is not a small thing ─────────────────
+; ── the split is placed, not sprinkled ────────────────────────────────────
 ;
-; This ladder ran locally on one card, and the constraint there was not price —
-; it was RESIDENCY. Ollama holds what fits and evicts what does not, so every
-; rung change was a load from disk, one measured at 4m20s, and a reload plus
-; generation went past the turn timeout. A timed-out turn has NO ANSWER, which
-; `m-do` in money/canon documents as contagious and uncatchable: the run died
-; some distance from what killed it, blaming a name that stood for nothing.
+; Which calls go to which model matters more here than the ratio does, and the
+; reason is arithmetic rather than taste.
 ;
-; Hosted models have no such thing. There is no eviction, no cold load, no
-; arithmetic about weights and caches against a card, and a round may alternate
-; between three rungs as freely as it likes. The whole `sum of WEIGHTS + KV
-; CACHE <= VRAM` rule that governed the local ladder is simply absent, and the
-; ladder can be shaped by what each call NEEDS rather than by what the machine
-; can hold.
+; Measured on this hardware, at a window of 8192:
 ;
-; What comes back in exchange is the bill, which is the constraint the rest of
-; this file was written for.
+;   qwen3.8:27b       18.2GB   76% on GPU   10.1 tok/s
+;   deepseek-r1:32b   22.3GB   70% on GPU    2.8 tok/s   load 55.6s
 ;
-; ── one of these is pinned and two of them move ───────────────────────────
+; Neither fits the 16GB card whole and they certainly do not fit together, so
+; every crossing between them is an eviction and a load from disk. A round that
+; alternated freely — or that drew each call at random from a 70/30 mix — would
+; cross about twelve times: eleven minutes a round spent moving weights and
+; nothing else.
 ;
-; `claude:opus5` resolves to an exact model id inside Kaos, deliberately
-; un-reaching the CLI's own moving `opus` alias: a name that silently changes
-; model under a config that pins a version is not worth the spelling it saves.
+; The per-token gap is the other half of the bill, and it is larger than it
+; looks. deepseek is 3.6x slower per token AND writes more of them, because it
+; reasons before answering: asked to count to forty it produced 776 tokens and
+; took five and a half minutes. That is the cost of the thirty percent, and it
+; is the reason the thirty percent is only the calls that are worth it.
 ;
-; `claude:sonnet` and `claude:haiku` pass through as written, so they follow the
-; CLI's current generation and a new release moves them without this file
-; changing. For a loop comparing tonight's rounds against last week's that is a
-; real hazard — write the exact id in the role instead
-; (`claude:claude-sonnet-5`) and the lower rungs become as fixed as the top.
+; So the thirty percent is placed where it is CONTIGUOUS. `money/ideas` fires
+; the mediation and its six lenses together, which is seven of the nine
+; deepseek calls in one block; `c-what-to-change` and `w-propose` are the other
+; two, and each is a single call. Three crossings a round instead of twelve.
 ;
-; ── what the top rung is for, and how it stays rare ───────────────────────
+; That is the whole design constraint, and it is why the ratio alone is not the
+; specification. A 70/30 mix drawn per call is the same two models, the same
+; arithmetic, and four times the reloading.
 ;
-; `money-expensive` is the only rung that is metered differently enough to
-; matter, and a role that is simply "the good one" ends up on everything because
-; every call site can argue that it matters. So the rule is a property of the
-; CALL rather than of its importance, and both halves have to hold:
+; ── what each model is FOR, given that ────────────────────────────────────
 ;
-;   1. A BACKTEST CANNOT CATCH A WRONG ANSWER HERE. Nearly every judgement in
-;      this system is checked by measurement — a bad candidate is rejected by a
-;      holdout it was never measured on, and being wrong costs one round. Those
-;      stay on the lower rungs, and the gates are the reason they can.
+; deepseek-r1 reasons at length before answering, which is expensive per call
+; and worth it exactly where a wrong answer is not caught by measurement. Those
+; are the nine: the six lenses are where the system's originality comes from —
+; a candidate it never proposes is one no backtest can reject — and the three
+; judgements are named below.
 ;
-;   2. A WRONG ANSWER COSTS MORE THAN THE CALL. A judgement that misdirects the
-;      thirty calls after it, or that changes the system itself, is worth the
-;      price of getting it right.
+; qwen3.8 does the work: reading files, writing them, running commands,
+; answering a gate with one character. Mechanical, high-volume, and checked by
+; something other than itself.
 ;
-; Three places pass both, and they are named here rather than left to whoever
-; edits a module next:
+; ── if the reloading dominates ────────────────────────────────────────────
 ;
-;   money/rewrite  w-propose         the system editing its own source. The
-;                                    guard after it reverts a rewrite that
-;                                    touched a protected file or made the metric
-;                                    worse — but a rewrite that improves the
-;                                    metric by weakening the search is REWARDED
-;                                    by that check. Measurement cannot catch
-;                                    that one, because measurement is what it
-;                                    corrupts.
-;   money/cycle    c-what-to-change  which file a round rewrites. Nothing
-;                                    measures whether it chose the right one, and
-;                                    a system that always answers bin/strategy.py
-;                                    can never fix the search that produced it.
-;   money/ideas    the mediation     which of six proposals the round is spent
-;                                    on. Only the winner is ever measured; the
-;                                    five it discards are not revisited.
-;
-; Everything else stays below it: the tool agents, the 0/1 readings, and the
-; risk invariant that runs after every arrow. Those are the calls a round makes
-; dozens of, and they are mechanical. Three Opus calls a round against thirty
-; cheaper ones is the shape this file exists to hold; a fourth site is a
-; decision, not a convenience.
+; Move `money-cheap` back to qwen3.8. That takes deepseek to three calls a round
+; — ten percent — and to a single crossing, and it costs the lenses their
+; reasoning. It is one line, and it is the honest lever if a round is spending
+; more time loading than thinking. Watch `ollama ps` and the `note` Kaos prints
+; when a model is displaced from the GPU.
 ;
 ; ── routing is lexical, which is a trap worth naming ──────────────────────
 ;
@@ -98,19 +78,19 @@
 ; money-cheap explicitly. Six cheap proposals and one expensive choice is the
 ; shape that was wanted; without the nesting it is seven expensive calls.
 (
-  (~ money-expert (work) '(/ claude:sonnet ,work))
-  (~ money-cheap (work) '(/ claude:sonnet ,work))
-  (~ money-dumb (work) '(/ claude:haiku ,work))
+  (~ money-expert (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
+  (~ money-cheap (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
+  (~ money-dumb (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
 
   ; (money-expensive work) — the top of the ladder.
   ;
   ; Not a fallback and not a default: if a call can be answered a rung down, it
   ; is answered a rung down. See the rule above before adding a fourth site.
   ;
-  ; The name is literal again: this rung is billed at a different rate from the
-  ; others, and the three sites below are the ones where being wrong costs more
-  ; than the call does.
-  (~ money-expensive (work) '(/ claude:opus5 ,work))
+  ; Nothing here is billed, so the name is about TIME: this rung reasons before
+  ; it answers, a round makes dozens of calls, and the three sites below are the
+  ; ones where being wrong costs more than the waiting does.
+  (~ money-expensive (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
 
   ; The ticket universe is a research decision, not user configuration. Its
   ; implementation may change without changing the coordinator's intake.

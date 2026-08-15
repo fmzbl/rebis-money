@@ -67,19 +67,20 @@
   ;
   ; Cost: one firing, plus a commit when there is something to commit.
   ;
-  ; Step 4 looks for `claude` again, because `money/metabolism` routes every
-  ; rung through it. A route with no binary behind it does not fail loudly — it
-  ; DECLINES, and a declined value in this language is contagious and
-  ; uncatchable (see `m-do` below), so the failure arrives mid-round rather than
-  ; at the start. It is a check for reachability, not for authority: an expired
-  ; session still fails at the call.
+  ; Step 4 does not look for `claude`: `money/metabolism` routes every rung to
+  ; a local model now, so there is no hosted binary to be missing.
   ;
-  ; The check tracks the ladder rather than standing on its own, and it has been
-  ; wrong in both directions for exactly that reason. It was dropped when every
-  ; role went local — correct then, since a check for a tool nothing routes to
-  ; refuses a machine that is perfectly able to work — and it has to come back
-  ; now that they do not. A binary check that outlives the route it guarded is
-  ; the same bug as a missing one, wearing the opposite sign.
+  ; This check TRACKS THE LADDER and has been wrong in both directions for
+  ; exactly that reason — dropped when the roles went local, restored when they
+  ; went hosted, and dropped again here. A binary check that outlives the route
+  ; it guarded refuses a machine perfectly able to do the work; a missing one
+  ; lets a dead route surface hours in, at the rewrite. Both are the same bug
+  ; wearing opposite signs, and the fix is to change this line whenever the file
+  ; below changes, not to guess which way is safer.
+  ;
+  ; The model host needs no check of its own. Preflight is a firing like any
+  ; other, so it runs on that host: a host that is down kills this step at line
+  ; one and says so, which is the earliest place it could surface.
   ;
   ; `rebis` is checked beside it because `money-heal` runs `rebis check` over
   ; every module, and a missing binary makes that command exit non-zero for a
@@ -110,12 +111,11 @@
               "3. List state/datasets/. If it holds no .json file, run "
               "`python3 bin/fetch_data.py BTC 1h 1000` to freeze one, and "
               "report `BROKEN: ` and the error if that fails.\n"
-              "4. Run `command -v claude`, `command -v rebis` and "
-              "`command -v node`. If any prints nothing, report `BROKEN: no "
-              "<name> binary on PATH` and stop. Do NOT install anything, do "
-              "not invoke a package manager, and do not modify PATH. A missing "
-              "tool is a precondition for the supervisor to surface, never a "
-              "task for this run.\n"
+              "4. Run `command -v rebis` and `command -v node`. If either "
+              "prints nothing, report `BROKEN: no <name> binary on PATH` and "
+              "stop. Do NOT install anything, do not invoke a package manager, "
+              "and do not modify PATH. A missing tool is a precondition for "
+              "the supervisor to surface, never a task for this run.\n"
               "5. Run `ls ../naunet/src/trade/bot/backtest.ts`. If it is not "
               "there, report `BROKEN: naunet not beside this repository`. The "
               "evaluator imports its signal and sizing from there and measures "
