@@ -216,6 +216,83 @@ def fidelity():
     return 0 if ok else 1
 
 
+# The grid every emitted ratio sits on, and the same one bin/backtest.py uses.
+# Named rather than silent: the Rebis numeric plane is exact and refuses a
+# decimal, so a number crossing over is rounded here rather than at a precision
+# nobody chose.
+GRID = 10_000
+
+# Every port `modules/money/cycle.rebis` reads, and what it should say when the
+# measurement did not happen. This list is a CONTRACT with c-verdict: a port it
+# reads and this does not write is a decline, and a decline ends the run.
+#
+# It is written twice — once as this placeholder set before any work begins,
+# and again with the real values if the work finishes. Not belt-and-braces:
+# scoring reads candles, imports a candidate engine the system wrote minutes
+# ago, and walks a portfolio, so it can raise, hang until the host kills it, or
+# take a SIGKILL from the supervisor. Every one of those used to leave the
+# directory empty. Writing the degenerate set FIRST means the ports exist from
+# the moment the process does, so the worst case is a measurement that reads as
+# meaningless — which is a thing the cycle already knows how to reject — rather
+# than a missing file, which is a thing it cannot survive.
+ABSENT = {"annualized_return": f"0/{GRID}", "net_return": f"0/{GRID}",
+          "sharpe": f"0/{GRID}", "max_drawdown": f"0/{GRID}",
+          "bars": "0", "trades": "0", "degenerate": "1"}
+
+
+def as_ratio(value, grid=GRID):
+    """A decimal as an exact ratio the Rebis numeric plane can read."""
+    if value != value or value in (float("inf"), float("-inf")):
+        return f"0/{grid}"
+    return f"{round(value * grid)}/{grid}"
+
+
+def emit_placeholders(directory):
+    """Claim every port with a degenerate value, before any work is attempted."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for port, value in ABSENT.items():
+        (directory / port).write_text(value)
+
+
+def emit_scalars(directory, result, out):
+    """One metric per file, as an exact ratio, for `(&: path)` to obtain.
+
+    A directory of scalars rather than the JSON, because an obtain hands a
+    program the whole file as one value and a JSON object does not read as a
+    quantity. This is the seam that lets every comparison downstream happen in
+    the numeric plane at zero model calls.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "result.json").write_text(out)
+    (directory / "annualized_return").write_text(as_ratio(result["annualized_return"]))
+    (directory / "net_return").write_text(as_ratio(result.get("net_return", 0.0)))
+    (directory / "sharpe").write_text(as_ratio(result.get("sharpe", 0.0)))
+    (directory / "max_drawdown").write_text(
+        as_ratio(result.get("max_drawdown_pct", 0.0) / 100))
+    (directory / "bars").write_text(str(result.get("bars", 0)))
+    (directory / "trades").write_text(str(result["trades"]))
+    # Already 0 or 1, which is exactly what `%` reads — so the cycle can gate on
+    # "was this measurement even meaningful" without spending a model call.
+    (directory / "degenerate").write_text(str(degenerate(result)))
+
+
+def degenerate(result):
+    """Is this measurement unusable as evidence? 1 if so.
+
+    Not a quality judgement — a terrible strategy measured correctly is a fine
+    measurement and scores 0 here. This asks whether there is anything to
+    compare at all, and the cycle's `c-meaningful` gate turns a 1 into a
+    rejected round rather than a stopped one.
+    """
+    r = result.get("annualized_return", 0.0)
+    return int(
+        result.get("trades", 0) == 0          # nothing was traded
+        or result.get("years", 0) <= 0        # no time elapsed to annualise over
+        or r != r                             # NaN
+        or r in (float("inf"), float("-inf"))
+    )
+
+
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--config")
@@ -231,17 +308,32 @@ def main(argv):
     if args.fidelity:
         return fidelity()
 
-    combo = json.loads(Path(args.config).read_text()) if args.config else PRESET[args.preset]
-    result = score(combo, GROUPS[args.group], max(1, args.fold), max(1, args.folds),
-                   load_engine(args.engine))
+    # Claim the ports before doing anything that can fail. From here on the
+    # directory always reads as a complete, meaningless measurement; success
+    # overwrites it with a meaningful one. Nothing between these two points can
+    # leave the cycle with a port that is not there.
+    emitting = (ROOT / args.emit) if args.emit else None
+    if emitting:
+        emit_placeholders(emitting)
+
+    try:
+        combo = json.loads(Path(args.config).read_text()) if args.config else PRESET[args.preset]
+        result = score(combo, GROUPS[args.group], max(1, args.fold), max(1, args.folds),
+                       load_engine(args.engine))
+    except Exception as exc:
+        # The placeholders stand. Say why on stderr for the agent to report, and
+        # exit non-zero — but the run downstream survives either way, which is
+        # the difference between a failed round and a failed system.
+        print(f"measurement failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        if emitting:
+            (emitting / "error").write_text(f"{type(exc).__name__}: {exc}")
+        return 1
+
     result["group"] = args.group
     out = json.dumps(result, indent=2)
     print(out)
-    if args.emit:
-        d = ROOT / args.emit
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "result.json").write_text(out)
-        (d / "annualized_return").write_text(str(result["annualized_return"]))
+    if emitting:
+        emit_scalars(emitting, result, out)
     return 0
 
 

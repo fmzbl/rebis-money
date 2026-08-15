@@ -124,12 +124,26 @@
               "exit status and the JSON it printed. Do not interpret the "
               "numbers, and do not edit anything under bin/.")))
 
-  ; (c-measured window metric) — one measured quantity, exactly, for free.
+  ; (c-measured window metric absent) — one measured quantity, or `absent`.
   ;
-  ; An obtain. The file holds a ratio such as `17823/10000`, which the numeric
-  ; plane reads as itself.
-  (~ c-measured (window metric)
-    '(&: ($ "state/score/" ,window "/" ,metric)))
+  ; The file holds a ratio such as `17823/10000`, which the numeric plane reads
+  ; as itself.
+  ;
+  ; `m-port` rather than a bare obtain, and this is the line that decides
+  ; whether this system runs overnight or dies before dawn. `bin/measure.py`
+  ; can be killed, time out, or exit non-zero — and until this was written, any
+  ; of those left the port unwritten, the obtain declined, and the decline
+  ; travelled through every gate below it until the process ended with a page
+  ; of diagnostics about names that stood for nothing. The measurement is the
+  ; one thing in a round most likely to fail, and it was wired to the one
+  ; construct that cannot survive a failure.
+  ;
+  ; The fallback is the caller's, because only the caller knows what an absent
+  ; number means. Here it means the measurement did not happen — see the two
+  ; call sites in `c-verdict`, which choose values that route a missing score
+  ; into the rejection path already written for a meaningless one.
+  (~ c-measured (window metric absent)
+    '(m-port ($ "state/score/" ,window "/" ,metric) ,absent))
 
   ; (c-survives spec fold) — does this candidate survive a holdout it has never
   ; been measured on?
@@ -163,11 +177,18 @@
   ;
   ; The binds are in the text plane and the comparisons are in the numeric one:
   ; a port holding `-3714/10000` is a quantity everything below reads for free.
+  ; Every fallback below says the same thing in the vocabulary of its own port:
+  ; THIS MEASUREMENT DID NOT HAPPEN. A return of zero is not a claim that the
+  ; strategy broke even — `degenerate |1|` fires first and rejects the round
+  ; before either return is compared, so the two zeros are only there to keep
+  ; the binds alive long enough to reach that gate. A candidate whose backtest
+  ; did not run is dropped and the loop turns, which is what the round would
+  ; have done for a backtest that ran and measured nothing.
   (~ c-verdict (fold)
-    '(= in-sample (c-measured "train" "annualized_return")
-        (= held-out (c-measured "test" "annualized_return")
-           (= broken (c-measured "test" "degenerate")
-              (= trades (c-measured "test" "trades")
+    '(= in-sample (c-measured "train" "annualized_return" |0|)
+        (= held-out (c-measured "test" "annualized_return" |0|)
+           (= broken (c-measured "test" "degenerate" |1|)
+              (= trades (c-measured "test" "trades" |0|)
                  (% (c-meaningful broken)
                     (c-judge-evidence ,fold in-sample held-out trades)
                     (-> (money-correct "degenerate"
@@ -431,8 +452,15 @@
   ;
   ; It answers the new dataset's hash rather than `1`, so the crossing is evidence
   ; that the sample actually moved. The download's own chatter is forgotten.
+  ;
+  ; The read is guarded for the same reason as `c-baseline`: this step reaches
+  ; the network and may sleep for hours, so it is among the likeliest in the
+  ; system to be interrupted, and `state/renewed` is written only on the last
+  ; line of a five-step instruction. An interrupted renewal used to end the
+  ; process; it now answers `|0|`, which reads as "the sample did not move" —
+  ; true, and the next round asks again.
   (~ c-renew (why)
-    '(std-obtained
+    '(-> (std-performed
        (m-do ($ "This research sample is spent: " ,why
                 ".\n\nGet bars that have never been measured. Do not return "
                 "until you have them.\n\n"
@@ -451,8 +479,8 @@
                 "state/renewed, as a bare hex string and nothing else.\n\n"
                 "Do not delete any existing dataset — the measurements already "
                 "taken refer to them. Do not change any code, and do not touch "
-                "state/strategy.json. Report only the path you froze."))
-       state/renewed))
+                "state/strategy.json. Report only the path you froze.")))
+         (m-port "state/renewed" |0|)))
 
   ; (c-baseline fold) — what the incumbent strategy scores on this fold.
   ;
@@ -461,18 +489,27 @@
   ; baseline carried in a variable would drift from what the code actually does
   ; the first time a rewrite changed something it did not mean to, and a
   ; baseline measured a different way would not be comparable.
-  ; `std-obtained` is the measurement seam under its library name: run the work,
-  ; then read the exact value it left on disk. What crosses out is one quantity,
-  ; which is all a baseline ever was, and the command's own output is working.
+  ; This was `std-obtained` — run the work, then obtain the port it left. The
+  ; shape is right and the read was not: the instruction below says in its own
+  ; words that on a FIRST RUN there is no champion and the command exits
+  ; non-zero, which means the port it then obtained did not exist. A first run
+  ; was therefore a decline, and a decline is the end of the process. The
+  ; system's own documentation described the case, the prompt handled it
+  ; gracefully, and the line underneath died on it anyway.
+  ;
+  ; So: perform the work, then read with a fallback. `|0|` is the honest
+  ; reading of an absent baseline — there is no incumbent, so the bar to beat
+  ; is nothing, and the first candidate that measures at all clears it. That is
+  ; what a first round is.
   (~ c-baseline (fold)
-    '(std-obtained
+    '(-> (std-performed
        (m-do ($ "Run exactly:\n\n"
                 "  python3 bin/benchmark.py --fold " ,fold
                 " --folds " (c-folds) " --emit state/score/baseline\n\n"
                 "Report only the exit status and the JSON it printed. If "
                 "there is no champion yet the command says so and exits "
                 "non-zero, which is expected on a first run — report that "
-                "plainly and do not create one."))
-       state/score/baseline/annualized_return))
+                "plainly and do not create one.")))
+         (m-port "state/score/baseline/annualized_return" |0|)))
 
 )

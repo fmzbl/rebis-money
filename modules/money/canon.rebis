@@ -140,6 +140,75 @@
   ; `(&: …)` names a source and the host decides whether it may be read; Kaos
   ; resolves it under the launch directory and refuses anything that climbs
   ; out. Free: an obtain fires nothing.
+  ;
+  ; A MISSING FILE DECLINES, AND A DECLINE KILLS THE RUN. Use `m-port` below
+  ; for anything that might not be there.
   (~ m-read (path)
     '(&: ,path))
+
+  ; (m-port path absent) — read a port, or answer `absent` if it is not there.
+  ;
+  ;   path     the file, as `m-read` names it.
+  ;   absent   what the reader should see when it does not exist. A numeric
+  ;            literal (`|0|`, `|1|`) or another free value — NOT a bare
+  ;            string, which is a prompt and would fire.
+  ;
+  ; The macro this system was missing, and the absence of which is the single
+  ; largest source of dead runs in its history. A missing port declines; a
+  ; declined value is contagious; every form that touches one declines with it;
+  ; and the process ends with a page of diagnostics about names that "stand for
+  ; nothing". One absent file, and a loop whose entire premise is that it does
+  ; not stop, stops.
+  ;
+  ; ── the claim this macro disproves ────────────────────────────────────────
+  ;
+  ; `m-do` above states, at length, that a failure cannot be caught in this
+  ; language — "that rules out catching a failure in the language, including by
+  ; spending a model call on a judge: the judge's prompt is built from the dead
+  ; value and never fires."
+  ;
+  ; That is wrong, and it was wrong when it was written. `=` is documented to
+  ; survive: "A declined value binds the name to nothing … and runs the body
+  ; anyway, with the name standing for the empty answer … A program's structure
+  ; survives a stage that declined" (docs/SPEC.md, Bindings). Checked rather
+  ; than trusted — binding a port that does not exist and composing the name
+  ; into a `$` builds the prompt, fires it, and the name contributes nothing.
+  ; So the judge below is reached, and reads an empty gap.
+  ;
+  ; The sentence in `m-do` is left standing because it is still true of what it
+  ; describes: an agent that TIMES OUT returns no answer at all, and no wording
+  ; reaches a call that never came back. That is why `m-do` still asks for the
+  ; word FAILED. What is not true is the general claim, and this is the whole
+  ; difference between a system that stops on a missing file and one that
+  ; treats a missing file as a fact about the world.
+  ;
+  ; ── what an absent port should say ────────────────────────────────────────
+  ;
+  ; The fallback must be a LIE THE SYSTEM CAN AFFORD, and that is a per-caller
+  ; judgement rather than a default this macro could pick.
+  ;
+  ; For a measurement it is easy and it is honest: a score that was never
+  ; written describes a measurement that did not happen, so `degenerate` falls
+  ; back to `|1|` and `trades` to `|0|`. Both route the round into the rejection
+  ; path that `c-verdict` already has for a meaningless measurement — the
+  ; candidate is dropped, the reason is dreamt, and the loop turns. Self-healing
+  ; without a single new branch, because the branch was already written.
+  ;
+  ; For an ACCOUNT it is neither. A missing equity file does not mean equity is
+  ; zero, and a risk invariant that reads a default is an invariant that stopped
+  ; invariting. Those stay on `m-read` and are meant to stop the run, which is
+  ; the difference between a system that heals and one that merely continues.
+  ;
+  ; Cost: one firing, at whatever rung the caller is already routed to — this
+  ; file names no model, exactly as `m-binary` and `m-worked` beside it do not.
+  ; `>-<` because the question is a transcription with a one-character answer
+  ; and deliberating over it is a page of thought before a digit.
+  (~ m-port (path absent)
+    '(= held (&: ,path)
+        (% (>-< ($ "Between the markers below there is either some text or "
+                   "nothing at all. Answer 1 if there is any text, or 0 if "
+                   "the gap is empty. Reply with only the digit.\n\n"
+                   ">>>" held "<<<"))
+           held
+           ,absent)))
 )

@@ -26,12 +26,30 @@ score while `cycle.rebis` sat unimported, describing a discipline that said the
 holdout must never be optimised against. Selecting on the holdout is how a search
 produces a +91% "validated" return from three trades of noise.
 
-**Measurements cross into Rebis as files, not as sentences.** `bin/backtest.py
---emit DIR` writes one exact ratio per metric and the cycle obtains it with
-`(&: …)`, which fires nothing. No model is ever asked to restate a number that
-decides something. The ratio form is also required rather than stylistic: the
-numeric plane reads integers and ratios and refuses decimals, so `-3714/10000`
-is comparable for free and `-0.3714` is a diagnostic.
+**Measurements cross into Rebis as files, not as sentences.** `--emit DIR`
+writes one exact ratio per metric and the cycle obtains it with `(&: …)`. No
+model is ever asked to restate a number that decides something. The ratio form
+is required rather than stylistic: the numeric plane reads integers and ratios
+and refuses decimals, so `-3714/10000` is comparable for free and `-0.3714` is
+a diagnostic.
+
+**A port that might not be there is read with `m-port`, never with a bare
+obtain.** A missing file declines, a declined value is contagious, and every
+form that touches one declines with it — so one absent file used to end the
+process with a page of diagnostics about names that stood for nothing. `m-port`
+binds the read first (a binding survives a decline; the body runs with the name
+standing for the empty answer), asks a one-character question about whether
+anything arrived, and answers a caller-chosen default when nothing did. It costs
+one firing, and it is the difference between a loop that runs overnight and one
+that dies at the first missing file. Every port read in the system goes through
+it; `m-read` has no callers left.
+
+The default is the caller's, because only the caller knows what an absent number
+means. A score that was never written describes a measurement that did not
+happen, so `degenerate` falls back to `1` and the round is rejected through the
+branch already written for a meaningless measurement — self-healing with no new
+branch. An account file is the opposite: a missing equity is not an equity of
+zero, so those fall back to values that *trip* the risk invariant.
 
 ## Start
 
@@ -47,22 +65,21 @@ nothing like "ran out of budget".
 
 `main.rebis` is the entry point and there is no wrapper script. **It asks nothing
 and it does not end.** Its first step is its own preflight, and every step of it
-that *can* fix what it finds now does: a tree with uncommitted changes is
-committed rather than refused (`money/rewrite` undoes a bad rewrite with `git
-checkout -- .`, and committing is what makes that safe — nothing is lost, it is
-in the history); a failing healthcheck is handed to the repair step that runs
-immediately after; a missing dataset is frozen.
+that *can* fix what it finds does: a tree with uncommitted changes is committed
+rather than refused (`money/rewrite` undoes a bad rewrite with `git checkout --
+.`, and committing is what makes that safe — nothing is lost, it is in the
+history); a failing healthcheck is handed to the repair step that runs
+immediately after; a missing dataset is frozen. It then checks that the `claude`
+binary is on PATH.
 
-It stops for exactly two things, both of which the program cannot fix from
-inside itself: a `claude`, `rebis` or `node` binary that is not on PATH, and a
-naunet checkout that is not beside this repository. Those want a person, and the
-supervisor's give-up rule is how a person gets told.
+The binary check is a precondition rather than tidiness: a route with nothing
+behind it declines rather than failing loudly, so an absent binary would surface
+hours in, at the rewrite, instead of at the start.
 
-That asymmetry is the point. Refusing on a dirty tree was the single most
-reliable way to stop this system: edit one line of the repository, and the
-supervisor would restart into the same refusal five times and conclude the
-machine needed attention. A guard against losing work is not worth having if it
-is also the thing that ends the run.
+Refusing on a dirty tree was the single most reliable way to stop this system:
+edit one line, and the supervisor restarts into the same refusal five times and
+concludes the machine needs a person. A guard against losing work is not worth
+having if it is also the thing that ends the run.
 
 After that it runs until you stop it. Ctrl-C, a kill, a crash: all of them are
 fine, and none of them lose ground. `state/strategy.json` holds the incumbent,
@@ -106,44 +123,29 @@ All model choices are centralized in
 
 | role | model | purpose |
 |---|---|---|
-| expensive | `claude:opus` | the three decisions a backtest cannot check |
-| expert | `claude:sonnet` | risk and research review |
-| cheap | `claude:sonnet` | strategy hypothesis generation |
-| dumb | `claude:haiku` | bounded mechanical triage |
+| expensive | `claude:opus5` | the three decisions a backtest cannot check |
+| expert | `ollama:deepseek-r1:32b` | risk and research review |
+| cheap | `ollama:qwen3.8:27b` | strategy hypothesis generation |
+| dumb | `ollama:qwen3:4b` | bounded mechanical triage |
 
-Four names, three models: `cheap` and `expert` land on the same one. The names
-say what a call site is *for*, so they stay right when the ladder underneath
-them changes, and splitting them again later is a line in `metabolism.rebis`
-rather than an edit to every caller.
-
-`claude:opus` resolves to an exact model id inside Kaos. `claude:sonnet` and
-`claude:haiku` are passed through as written and follow the CLI's current
-generation, so a new release moves them without this repository changing — write
-the exact id (`claude:claude-sonnet-5`) in the role macro if a run has to be
-comparable against one from last week. No other Rebis file names a provider or a
-model.
-
-The fallback in `settings.env.example` is not a minor setting either: every call
-no role macro wraps runs there, and that is most of a round — the tool agents
-that read and write the repository, the 0/1 gates in `money/canon`, and the
-arrows in `money/cycle`.
+All three local roles pin their host explicitly, in the role macro and nowhere
+else. That is deliberate rather than repetitive: an unpinned role resolves to
+`OLLAMA_HOST` or localhost, and a route to a model the host does not have
+declines rather than failing loudly — which surfaces later as a name that stands
+for nothing, far from the line that caused it. No other Rebis file names a
+provider, model, or address.
 
 ### When the expensive one fires
 
-This ladder used to be three local ollama models with one hosted call at the
-top, and the rule below was the gate on spending money at all. It is now a gate
-on spending *Opus* money: every role is hosted, so a round that once cost one
-metered call and thirty free ones costs thirty-one metered calls, most of them
-at the bottom of the ladder.
-
-What governs the top rung is a property of the call rather than an argument
-about importance. Both halves have to hold: **a backtest cannot catch a wrong
-answer here**, and **a wrong answer costs more than the call**.
+`money-expensive` is the only role that is not local and the only one that costs
+money by the call, so what governs it is a property of the call rather than an
+argument about importance. Both halves have to hold: **a backtest cannot catch a
+wrong answer here**, and **a wrong answer costs more than the call**.
 
 The first half is the one that keeps it rare. Almost every judgement in this
 system is checked by measurement — a bad candidate is rejected by a holdout it
-was never measured on, and being wrong costs one round. Those stay on the lower
-rungs, and the gates are precisely why they can.
+was never measured on, and being wrong costs one round. Those stay local, and
+the gates are precisely why they can.
 
 Three places pass both, and they are named in `metabolism.rebis` rather than
 left to whoever edits a module next:
@@ -157,7 +159,7 @@ left to whoever edits a module next:
 The first two are rare by construction: a round only reaches them after a
 candidate has already beaten the incumbent out of sample.
 
-Everything else stays below it — the tool agents, the 0/1 readings, and the risk
+Everything else stays local — the tool agents, the 0/1 readings, and the risk
 invariant that runs after every arrow. Those are the calls a round makes dozens
 of, and they are mechanical.
 

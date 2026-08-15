@@ -67,7 +67,13 @@
   (= ready (money-preflight)
      (% (money-may-start ready)
         (= repaired (money-heal)
-           (-> (money-resume (m-read "state/phase") repaired)
+           ; `m-port`, not `m-read`. There is no phase file on a first run, and
+           ; `money-resume` already has a branch for exactly that — it asks "is
+           ; there a phase name above?" and answers "fresh start" when there is
+           ; not. With a bare obtain that branch was unreachable: the missing
+           ; file declined before the question was asked, and a first run of
+           ; this system ended on the line that exists to welcome it.
+           (-> (money-resume (m-port "state/phase" |0|) repaired)
                (+ ($ "MANDATE: " (money-paper-mandate) "\n"
                      "This run is paper research. No measurement here "
                      "authorises trading, and no file you write may send an "

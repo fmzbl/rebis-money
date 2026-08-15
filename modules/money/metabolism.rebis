@@ -1,34 +1,14 @@
-; money/metabolism — the only place a model name appears.
+; money/metabolism — the only place model names or a network endpoint appear.
 ; Every other money module uses the role symbols below.  This keeps routing
-; reviewable and makes changing the ladder a one-line edit.
+; reviewable and makes moving the small local model a one-line change.
 ;
 ; ── the roles, cheapest first ─────────────────────────────────────────────
 ;
-;   money-dumb        claude:haiku    bounded mechanical triage — a
-;                                     transcription, a 0/1
-;   money-cheap       claude:sonnet   generation, where breadth is worth more
-;                                     than depth
-;   money-expert      claude:sonnet   reasoning: risk and research review
-;   money-expensive   claude:opus     the judgements measurement cannot check
-;
-; Four names, three models: `money-cheap` and `money-expert` land on the same
-; one. That is deliberate rather than an oversight waiting to be tidied. The
-; names say what a call site is FOR, and the call sites do not become wrong
-; when the ladder underneath them changes; keeping both means splitting them
-; again later is a line in this file rather than an edit to every caller.
-;
-; ── everything here is metered now ────────────────────────────────────────
-;
-; This ladder used to be three local ollama models with one hosted call at the
-; top, and the rule below was the gate on spending money AT ALL. It is now a
-; gate on spending OPUS money: every role is hosted, so a round that once cost
-; one metered call and thirty free ones costs thirty-one metered calls, most of
-; them at the bottom of the ladder.
-;
-; That changes what "rare" has to mean. The bottom two rungs are where the
-; volume is — the 0/1 readings, the tool agents, the risk invariant after every
-; arrow — and they are cheap per call precisely so the loop can afford to run
-; all night. The top rung is not, and the rule that keeps it there is unchanged.
+;   money-dumb        bounded mechanical triage — a transcription, a 0/1
+;   money-cheap       generation, where breadth is worth more than depth
+;   money-expert      local reasoning: risk and research review
+;   money-expensive   claude:opus5. Hosted and metered — the only role in this
+;                     file that costs money by the call.
 ;
 ; ── what the expensive one is for, and how it stays rare ──────────────────
 ;
@@ -39,7 +19,7 @@
 ;   1. A BACKTEST CANNOT CATCH A WRONG ANSWER HERE. Nearly every judgement in
 ;      this system is checked by measurement — a bad candidate is rejected by a
 ;      holdout it was never measured on, and being wrong costs one round. Those
-;      stay on the lower rungs, and the gates are the reason they can.
+;      stay local, and the gates are the reason they can.
 ;
 ;   2. A WRONG ANSWER COSTS MORE THAN THE CALL. A judgement that misdirects the
 ;      thirty calls after it, or that changes the system itself, is worth the
@@ -64,22 +44,9 @@
 ;                                    on. Only the winner is ever measured; the
 ;                                    five it discards are not revisited.
 ;
-; Everything else stays below it: the tool agents, the 0/1 readings, and the
-; risk invariant that runs after every arrow. Those are the calls a round makes
+; Everything else stays local: the tool agents, the 0/1 readings, and the risk
+; invariant that runs after every arrow. Those are the calls a round makes
 ; dozens of, and they are mechanical.
-;
-; ── one of these three names is pinned and two of them move ───────────────
-;
-; `claude:opus` resolves to an exact model id inside Kaos, which un-reaches the
-; CLI's own moving `opus` alias on purpose: a name that silently changes model
-; under a config that pins a version is not worth the spelling it saves.
-;
-; `claude:sonnet` and `claude:haiku` are passed through as written, so they
-; follow the CLI's current generation and a new release moves them without this
-; file changing. For a loop that compares tonight's rounds against last week's
-; that is a real hazard, and the fix is local: write the exact id in the role
-; instead — `claude:claude-sonnet-5`, `claude:claude-haiku-4-5` — and the two
-; lower rungs become as fixed as the top one.
 ;
 ; ── routing is lexical, which is a trap worth naming ──────────────────────
 ;
@@ -90,15 +57,29 @@
 ; money-cheap explicitly. Six cheap proposals and one expensive choice is the
 ; shape that was wanted; without the nesting it is seven expensive calls.
 (
-  (~ money-expert (work) '(/ claude:sonnet ,work))
-  (~ money-cheap (work) '(/ claude:sonnet ,work))
-  (~ money-dumb (work) '(/ claude:haiku ,work))
-
-  ; (money-expensive work) — the top of the ladder.
+  ; ── every local role names its host, and that is not redundancy ──────────
   ;
-  ; Not a fallback and not a default: if a call can be answered a rung down, it
-  ; is answered a rung down. See the rule above before adding a fourth site.
-  (~ money-expensive (work) '(/ claude:opus ,work))
+  ; These three used to read `ollama:deepseek-r1:32b` and `ollama:qwen3.6:35b`
+  ; with no address, which sends them to `OLLAMA_HOST` or, unset, to localhost.
+  ; Neither model is on localhost — both live on the machine below — so the two
+  ; roles that do the system's actual thinking resolved to a host that has never
+  ; held them, and a route to a model that is not there does not fail loudly. It
+  ; DECLINES, and a declined value is contagious. The run died somewhere after,
+  ; blaming a name that stood for nothing.
+  ;
+  ; So the address is written here, three times, rather than assumed once in an
+  ; environment variable that a LaunchAgent does not inherit — which is exactly
+  ; the class of thing `bin/immortal.plist` already had to say about PATH.
+  (~ money-expert (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
+  (~ money-cheap (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
+  (~ money-dumb (work) '(/ ollama:qwen3:4b\192.168.10.198:11434 ,work))
+
+  ; (money-expensive work) — the one role that is not local.
+  ;
+  ; Not a fallback and not a default: if a call can be answered by a model
+  ; running on the machine, it is answered there. See the rule above before
+  ; adding a fourth site.
+  (~ money-expensive (work) '(/ claude:opus5 ,work))
 
   ; The ticket universe is a research decision, not user configuration. Its
   ; implementation may change without changing the coordinator's intake.
