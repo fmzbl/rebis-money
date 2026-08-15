@@ -54,14 +54,21 @@ zero, so those fall back to values that *trip* the risk invariant.
 ## Start
 
 ```bash
-set -a; . ./settings.env.example; set +a   # the expansion budget, above all
-kaos rebis run --allow-tools main.rebis
+kaos rebis run --allow-tools --think=max main.rebis
 ```
 
-The middle line is not optional decoration. Without it the run takes the
-language's default budget of **256 macro expansions**, which this loop spends in
-about one round — it will start, work, and stop early for a reason that looks
-nothing like "ran out of budget".
+That is the whole thing. There is no file to source first and no supervisor to
+install: `settings.env` sits beside `main.rebis` and Kaos loads it when the
+program runs, so the expansion budget, the fallback model and the turn timeout
+ride with the repository rather than with whoever last read this file. An
+already-set environment variable still wins, so exporting one for a single run
+works as it always did.
+
+The budget matters more than it looks. The language's default is **256 macro
+expansions**, which this loop spends in about one round — a run without it
+starts, works, and stops early for a reason that looks nothing like "ran out of
+budget". That was previously a step a person had to know about, which meant the
+program was never right under anything that does not read a README.
 
 `main.rebis` is the entry point and there is no wrapper script. **It asks nothing
 and it does not end.** Its first step is its own preflight, and every step of it
@@ -81,11 +88,23 @@ edit one line, and the supervisor restarts into the same refusal five times and
 concludes the machine needs a person. A guard against losing work is not worth
 having if it is also the thing that ends the run.
 
-After that it runs until you stop it. Ctrl-C, a kill, a crash: all of them are
-fine, and none of them lose ground. `state/strategy.json` holds the incumbent,
-which is the bar the next round has to beat, and the prompt journal replays every
-model call that already completed — so a restart continues from the cut rather
-than from the beginning.
+After that it runs until you stop it, and it keeps running across the end of its
+own process. The expansion budget is finite by design, so a loop written never
+to end still ends — `KAOS_REBIS_RESTART=1` in `settings.env` has Kaos start the
+next process in place when it does. A Rebis program has no I/O and cannot
+relaunch itself, which is the property that makes the language safe to hand a
+model; the host does it instead.
+
+Ctrl-C, a kill, a crash: all of them are fine, and none of them lose ground.
+`state/strategy.json` holds the incumbent, which is the bar the next round has to
+beat, and the prompt journal replays every model call that already completed — so
+a restart continues from the cut rather than from the beginning. A run that ends
+in under two minutes having done no work is counted, and five in a row stop the
+loop rather than spinning, leaving the failure on screen.
+
+`bin/immortal.sh` and `bin/immortal.plist` remain for the one thing no process
+can do for itself: surviving a **reboot**. They are optional now rather than the
+way to run this.
 
 ## What it is trying to do
 
