@@ -4,18 +4,55 @@
 ;
 ; ── the roles, cheapest first ─────────────────────────────────────────────
 ;
-;   money-dumb        qwen3:4b     bounded mechanical triage — a
+;   money-dumb        gemma4:12b   bounded mechanical triage — a
 ;                                  transcription, a 0/1
 ;   money-cheap       gemma4:12b   generation, where breadth is worth more
 ;                                  than depth
 ;   money-expert      gemma4:12b   reasoning: risk and research review
 ;   money-expensive   gemma4:12b   the judgements measurement cannot check
 ;
-; Four names, two models, both local. Three of the names land on one model, and
-; that is deliberate rather than an oversight waiting to be tidied: the names
-; say what a call site is FOR, so they stay right when the ladder underneath
-; them changes, and splitting them again is a line in this file rather than an
-; edit to every caller.
+; Four names, ONE model. The names still say what a call site is for, so they
+; stay right when the ladder changes and a future split is a line in this file
+; rather than an edit to every caller — but today they all resolve to the same
+; place, and that is the most important property this file has.
+;
+; ── why one model, and not a ladder ───────────────────────────────────────
+;
+; A ladder was the point of this file, and it was quietly destroying the runs.
+;
+; Ollama holds what fits. Asking it for a different model evicts the resident
+; one and loads the new one from disk, and a switch measured here took 4m20s.
+; The old ladder switched TWICE A ROUND at minimum: everything ran on the
+; ambient model, `money/ideas` then put six lenses on money-cheap, and the round
+; came back to ambient afterwards. Those were three different multi-gigabyte
+; models — 23.9GB ambient, 17.7GB cheap, 19.9GB expert — on a 16GB card, so not
+; one of them fitted and each reload also landed half its layers on the CPU.
+;
+; What that does to a run is worse than slow. Kaos gives a turn 600 seconds
+; before it gives up (`KAOS_REBIS_TIMEOUT_S`), and a reload-plus-generation of a
+; model running half on CPU goes past that. A turn that times out has NO ANSWER
+; — not a bad answer, nothing — and `m-do` in money/canon spells out what that
+; costs: a declined value is contagious, every form that touches one declines
+; with it, and no wording reaches a call that never came back. The run then dies
+; some distance from the thing that killed it, blaming a name that stands for
+; nothing.
+;
+; So the switching is gone rather than tuned. One model, resident, never
+; evicted: there is no reload to be slow, and no timeout to decline.
+;
+; ── the rule before adding a second one back ──────────────────────────────
+;
+; A second model is not forbidden and is sometimes right — a 4B answering the
+; 0/1 gates really is faster than a 12B. It is only safe when BOTH stay resident
+; at once, which means:
+;
+;     sum of (WEIGHTS + KV CACHE) over every model in the ladder  <=  VRAM
+;
+; not merely each one fitting on its own. If they do not all fit, ollama evicts,
+; and an eviction is a reload, and a reload is the failure above. Check it with
+; `ollama ps` under real load rather than by arithmetic on the file sizes: the
+; cache is the half that surprises you, and Kaos asks for a large one by default
+; (see KAOS_NUM_CTX in settings.env).
 ;
 ; ── the ladder is sized to the card, and that is the whole constraint ─────
 ;
@@ -29,9 +66,8 @@
 ;
 ;     WEIGHTS + KV CACHE  <=  VRAM
 ;
-; gemma4:12b is 7.6GB, which leaves 8.4GB of a 16GB card for context and lets
-; qwen3:4b (2.5GB) stay resident beside it — so switching rungs costs nothing,
-; where a ladder of two 20GB models made every switch a full reload.
+; gemma4:12b is 7.6GB, which leaves 8.4GB of a 16GB card for weights and cache
+; together — comfortable, and the reason it can simply stay loaded.
 ;
 ; The cache half of that sum is not automatic. Kaos asks for half of whatever
 ; maximum a model reports, and gemma4 reports 256K — which would allocate a
@@ -112,7 +148,7 @@
   ; the class of thing `bin/immortal.plist` already had to say about PATH.
   (~ money-expert (work) '(/ ollama:gemma4:12b\192.168.10.198:11434 ,work))
   (~ money-cheap (work) '(/ ollama:gemma4:12b\192.168.10.198:11434 ,work))
-  (~ money-dumb (work) '(/ ollama:qwen3:4b\192.168.10.198:11434 ,work))
+  (~ money-dumb (work) '(/ ollama:gemma4:12b\192.168.10.198:11434 ,work))
 
   ; (money-expensive work) — the top of the ladder.
   ;
