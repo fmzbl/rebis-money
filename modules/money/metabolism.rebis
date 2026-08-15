@@ -4,103 +4,65 @@
 ;
 ; ── the roles, cheapest first ─────────────────────────────────────────────
 ;
-;   money-dumb        qwen3:4b     bounded mechanical triage — a
-;                                  transcription, a 0/1
-;   money-cheap       gemma4:12b   generation, where breadth is worth more
-;                                  than depth
-;   money-expert      gemma4:12b   reasoning: risk and research review
-;   money-expensive   gemma4:12b   the judgements measurement cannot check
+;   money-dumb        claude:haiku    bounded mechanical triage — a
+;                                     transcription, a 0/1
+;   money-cheap       claude:sonnet   generation, where breadth is worth more
+;                                     than depth
+;   money-expert      claude:sonnet   reasoning: risk and research review
+;   money-expensive   claude:opus5    the judgements measurement cannot check
 ;
-; ── the ladder must CO-RESIDE, not merely fit ─────────────────────────────
+; Four names, three models. `money-cheap` and `money-expert` land on the same
+; one, and that is deliberate rather than an oversight waiting to be tidied: the
+; names say what a call site is FOR, so they stay right when the ladder
+; underneath them changes, and splitting them again is a line in this file
+; rather than an edit to every caller.
 ;
-; A ladder is the point of this file, and switching between its rungs has to be
-; free. It is, but only when every model in it is loaded at the same time.
+; ── switching is free here, and that is not a small thing ─────────────────
 ;
-; Ollama holds what fits and evicts what does not. Asking for a model it had to
-; evict is a load from disk — one measured here at 4m20s — and that reload is
-; what breaks a run rather than merely slowing it. Kaos gives a turn 600 seconds
-; (`KAOS_REBIS_TIMEOUT_S`); a reload plus generation goes past it; a timed-out
-; turn has NO ANSWER, and `m-do` in money/canon spells out the rest — a declined
-; value is contagious, every form touching one declines with it, and no wording
-; reaches a call that never came back. The run dies some distance from what
-; killed it, blaming a name that stands for nothing.
+; This ladder ran locally on one card, and the constraint there was not price —
+; it was RESIDENCY. Ollama holds what fits and evicts what does not, so every
+; rung change was a load from disk, one measured at 4m20s, and a reload plus
+; generation went past the turn timeout. A timed-out turn has NO ANSWER, which
+; `m-do` in money/canon documents as contagious and uncatchable: the run died
+; some distance from what killed it, blaming a name that stood for nothing.
 ;
-; The old ladder could never have co-resided. It named 23.9GB ambient, 17.7GB
-; cheap and 19.9GB expert on a 16GB card: not one of them fitted ALONE, so every
-; rung change was a reload, and each reload also left half its layers on the CPU.
-; A round switches at least twice — everything runs ambient, `money/ideas` puts
-; six lenses on money-cheap, the round returns to ambient — so a round could not
-; complete without paying that twice.
+; Hosted models have no such thing. There is no eviction, no cold load, no
+; arithmetic about weights and caches against a card, and a round may alternate
+; between three rungs as freely as it likes. The whole `sum of WEIGHTS + KV
+; CACHE <= VRAM` rule that governed the local ladder is simply absent, and the
+; ladder can be shaped by what each call NEEDS rather than by what the machine
+; can hold.
 ;
-; So the rule for this file is a sum rather than a maximum:
+; What comes back in exchange is the bill, which is the constraint the rest of
+; this file was written for.
 ;
-;     sum of (WEIGHTS + KV CACHE) over every rung  <=  VRAM
+; ── one of these is pinned and two of them move ───────────────────────────
 ;
-; qwen3:4b (2.5GB) and gemma4:12b (7.6GB) come to 10.1GB of a 16GB card, which
-; leaves room for both KV caches. They stay loaded together and switching
-; between them costs nothing — which is what makes the 4B worth having for the
-; 0/1 gates it is genuinely faster at.
+; `claude:opus5` resolves to an exact model id inside Kaos, deliberately
+; un-reaching the CLI's own moving `opus` alias: a name that silently changes
+; model under a config that pins a version is not worth the spelling it saves.
 ;
-; Two things this depends on, neither of them in this file:
-;
-;   OLLAMA_MAX_LOADED_MODELS   must be at least the number of rungs, or ollama
-;                              keeps one and evicts the rest however well they
-;                              would have fitted. Set it on the model host.
-;   KAOS_NUM_CTX               Kaos otherwise asks for half of whatever maximum
-;                              each model reports, and gemma4 reports 256K — a
-;                              cache larger than the weights, which evicts the
-;                              other rung. Pinned in settings.env.
-;
-; Verify with `ollama ps` under real load rather than by arithmetic on file
-; sizes: the cache is the half that surprises you. Every rung should appear in
-; that listing at once, at 100% GPU.
-;
-; ── the ladder is sized to the card, and that is the whole constraint ─────
-;
-; This file named qwen3.8:27b and deepseek-r1:32b, and neither could run. The
-; server has 16GB of VRAM; their weights are 17.7GB and 19.9GB, so before a
-; single token of context they already do not fit. Ollama loaded what it could
-; and ran the rest on the CPU — `ollama ps` reported 9.9 of 23.1 GB resident —
-; and a one-word prompt took ten minutes. A round makes dozens of calls.
-;
-; So the rule for anything named here is arithmetic rather than taste:
-;
-;     WEIGHTS + KV CACHE  <=  VRAM
-;
-; gemma4:12b is 7.6GB and qwen3:4b is 2.5GB, so both sit on a 16GB card with
-; room for their caches — which is what lets them stay loaded together.
-;
-; The cache half of that sum is not automatic. Kaos asks for half of whatever
-; maximum a model reports, and gemma4 reports 256K — which would allocate a
-; cache larger than the weights and evict them. `settings.env` pins
-; KAOS_NUM_CTX for exactly this reason; a model added here without checking
-; that number will be slow in a way that looks like the model's fault.
-;
-; ── nothing here is metered, and the rule survives that ───────────────────
-;
-; `money-expensive` was `claude:opus5` — hosted, and the only role that cost
-; money by the call. It is local now, so the ladder bills nothing and the whole
-; system runs on one machine at 192.168.10.198.
-;
-; That removes the reason the rule below was written and not the rule. What is
-; scarce stopped being dollars and became TIME, and on one card it is sharper
-; than a bill ever was: a rung that does not fit in VRAM does not cost more, it
-; costs minutes per call, and a round makes dozens of them.
+; `claude:sonnet` and `claude:haiku` pass through as written, so they follow the
+; CLI's current generation and a new release moves them without this file
+; changing. For a loop comparing tonight's rounds against last week's that is a
+; real hazard — write the exact id in the role instead
+; (`claude:claude-sonnet-5`) and the lower rungs become as fixed as the top.
 ;
 ; ── what the top rung is for, and how it stays rare ───────────────────────
 ;
-; A role that is simply "the good one" ends up on everything, because every
-; call site can argue that it matters. So the rule is a property of the CALL
-; rather than of its importance, and both halves have to hold:
+; `money-expensive` is the only rung that is metered differently enough to
+; matter, and a role that is simply "the good one" ends up on everything because
+; every call site can argue that it matters. So the rule is a property of the
+; CALL rather than of its importance, and both halves have to hold:
 ;
 ;   1. A BACKTEST CANNOT CATCH A WRONG ANSWER HERE. Nearly every judgement in
 ;      this system is checked by measurement — a bad candidate is rejected by a
 ;      holdout it was never measured on, and being wrong costs one round. Those
 ;      stay on the lower rungs, and the gates are the reason they can.
 ;
-;   2. A WRONG ANSWER COSTS MORE THAN THE ANSWER. A judgement that misdirects
-;      the thirty calls after it, or that changes the system itself, is worth
-;      waiting for.
+;   2. A WRONG ANSWER COSTS MORE THAN THE CALL. A judgement that misdirects the
+;      thirty calls after it, or that changes the system itself, is worth the
+;      price of getting it right.
 ;
 ; Three places pass both, and they are named here rather than left to whoever
 ; edits a module next:
@@ -123,7 +85,9 @@
 ;
 ; Everything else stays below it: the tool agents, the 0/1 readings, and the
 ; risk invariant that runs after every arrow. Those are the calls a round makes
-; dozens of, they are mechanical, and they are why the round finishes at all.
+; dozens of, and they are mechanical. Three Opus calls a round against thirty
+; cheaper ones is the shape this file exists to hold; a fourth site is a
+; decision, not a convenience.
 ;
 ; ── routing is lexical, which is a trap worth naming ──────────────────────
 ;
@@ -134,34 +98,19 @@
 ; money-cheap explicitly. Six cheap proposals and one expensive choice is the
 ; shape that was wanted; without the nesting it is seven expensive calls.
 (
-  ; ── every local role names its host, and that is not redundancy ──────────
-  ;
-  ; These three used to read `ollama:deepseek-r1:32b` and `ollama:qwen3.6:35b`
-  ; with no address, which sends them to `OLLAMA_HOST` or, unset, to localhost.
-  ; Neither model is on localhost — both live on the machine below — so the two
-  ; roles that do the system's actual thinking resolved to a host that has never
-  ; held them, and a route to a model that is not there does not fail loudly. It
-  ; DECLINES, and a declined value is contagious. The run died somewhere after,
-  ; blaming a name that stood for nothing.
-  ;
-  ; So the address is written here, three times, rather than assumed once in an
-  ; environment variable that a LaunchAgent does not inherit — which is exactly
-  ; the class of thing `bin/immortal.plist` already had to say about PATH.
-  (~ money-expert (work) '(/ ollama:gemma4:12b\192.168.10.198:11434 ,work))
-  (~ money-cheap (work) '(/ ollama:gemma4:12b\192.168.10.198:11434 ,work))
-  (~ money-dumb (work) '(/ ollama:qwen3:4b\192.168.10.198:11434 ,work))
+  (~ money-expert (work) '(/ claude:sonnet ,work))
+  (~ money-cheap (work) '(/ claude:sonnet ,work))
+  (~ money-dumb (work) '(/ claude:haiku ,work))
 
   ; (money-expensive work) — the top of the ladder.
   ;
   ; Not a fallback and not a default: if a call can be answered a rung down, it
   ; is answered a rung down. See the rule above before adding a fourth site.
   ;
-  ; The name outlived its literal meaning — nothing here is billed — and it is
-  ; kept because what it says about the CALL is still true: this is the rung you
-  ; reach for when being wrong is expensive, and reaching for it costs
-  ; something. That the something is now minutes rather than money does not
-  ; change which three sites qualify.
-  (~ money-expensive (work) '(/ ollama:gemma4:12b\192.168.10.198:11434 ,work))
+  ; The name is literal again: this rung is billed at a different rate from the
+  ; others, and the three sites below are the ones where being wrong costs more
+  ; than the call does.
+  (~ money-expensive (work) '(/ claude:opus5 ,work))
 
   ; The ticket universe is a research decision, not user configuration. Its
   ; implementation may change without changing the coordinator's intake.

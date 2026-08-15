@@ -76,14 +76,15 @@ that *can* fix what it finds does: a tree with uncommitted changes is committed
 rather than refused (`money/rewrite` undoes a bad rewrite with `git checkout --
 .`, and committing is what makes that safe — nothing is lost, it is in the
 history); a failing healthcheck is handed to the repair step that runs
-immediately after; a missing dataset is frozen. It then checks that `rebis` and
-`node` are on PATH, and that naunet sits beside this repository.
+immediately after; a missing dataset is frozen. It then checks that `claude`,
+`rebis` and `node` are on PATH, and that naunet sits beside this repository.
 
-Those are preconditions rather than tidiness, and they are the only two things
-that still refuse: the program cannot put a missing binary on the machine, so
-stopping and saying so is the honest response. It no longer looks for `claude` —
-nothing routes there now, and a check for a tool nothing uses would refuse a
-machine perfectly able to do the work.
+Those are preconditions rather than tidiness, and they are the only things that
+still refuse: the program cannot put a missing binary on the machine, so
+stopping and saying so is the honest response. The `claude` check in particular
+tracks the ladder — a route with no binary behind it declines rather than
+erroring, so an absent one would surface hours in, at the rewrite, instead of at
+the start.
 
 Refusing on a dirty tree was the single most reliable way to stop this system:
 edit one line, and the supervisor restarts into the same refusal five times and
@@ -144,36 +145,39 @@ All model choices are centralized in
 
 | role | model | purpose |
 |---|---|---|
-| expensive | `deepseek-r1:32b` | the three decisions a backtest cannot check |
-| expert | `deepseek-r1:32b` | risk and research review |
-| cheap | `qwen3.8:27b` | strategy hypothesis generation |
-| dumb | `qwen3:4b` | bounded mechanical triage |
+| expensive | `claude:opus5` | the three decisions a backtest cannot check |
+| expert | `claude:sonnet` | risk and research review |
+| cheap | `claude:sonnet` | strategy hypothesis generation |
+| dumb | `claude:haiku` | bounded mechanical triage |
 
-Four names, three models, **all local** — one host, nothing metered, no API key
-anywhere in this repository. `expert` and `expensive` land on the same one; the
-names say what a call site is *for*, so they stay right when the ladder changes
-and splitting them again is a line in `metabolism.rebis` rather than an edit to
-every caller.
+Four names, three models. `cheap` and `expert` land on the same one; the names
+say what a call site is *for*, so they stay right when the ladder changes and
+splitting them again is a line in `metabolism.rebis` rather than an edit to
+every caller. The ambient default in `settings.env` tracks `cheap` — it catches
+every unrouted call, which is most of a round, and a default of the top rung
+would put Opus on the thirty mechanical calls this file carefully reserves it
+away from.
 
-All three local roles pin their host explicitly, in the role macro and nowhere
-else. That is deliberate rather than repetitive: an unpinned role resolves to
-`OLLAMA_HOST` or localhost, and a route to a model the host does not have
-declines rather than failing loudly — which surfaces later as a name that stands
-for nothing, far from the line that caused it. No other Rebis file names a
-provider, model, or address.
+`claude:opus5` resolves to an exact model id inside Kaos. `claude:sonnet` and
+`claude:haiku` pass through as written and follow the CLI's current generation,
+so a release moves them without this repository changing — write the exact id
+(`claude:claude-sonnet-5`) in the role macro if a run has to be comparable
+against one from last week.
+
+**Switching rungs is free here.** This ladder ran locally for a while, and there
+the constraint was residency rather than price: ollama evicts what does not fit,
+so every rung change was a disk reload — one measured at 4m20s — and a reload
+plus generation ran past the turn timeout, which returns *nothing*, which is
+contagious. Hosted models have no eviction and no cold load, so the ladder can
+be shaped by what each call needs instead of by what a card can hold. What comes
+back in exchange is the bill.
 
 ### When the top rung fires
 
-`money-expensive` was `claude:opus5` — hosted, and the only role that cost money
-by the call. It is local now, which removes the reason the rule below was
-written but not the rule. What is scarce stopped being dollars and became
-**time**: `deepseek-r1` spends a long monologue before answering, and a round
-makes dozens of calls. Putting it everywhere would not cost money, it would cost
-the night.
-
-So what governs it is still a property of the call rather than an argument about
-importance. Both halves have to hold: **a backtest cannot catch a wrong answer
-here**, and **a wrong answer costs more than the answer**.
+`money-expensive` is the only rung billed at a rate worth defending, so what
+governs it is a property of the call rather than an argument about importance.
+Both halves have to hold: **a backtest cannot catch a wrong answer here**, and
+**a wrong answer costs more than the call**.
 
 The first half is the one that keeps it rare. Almost every judgement in this
 system is checked by measurement — a bad candidate is rejected by a holdout it
