@@ -135,15 +135,54 @@
               "Then append one timestamped line to logs/reverted.log saying: "
               ,why ". Report the commit you reverted to.")))
 
+  ; (w-parses) — does everything this rewrite touched still parse? 0 or 1.
+  ;
+  ; The check that was missing, and the omission cost this repository its entry
+  ; point twice in one session. A rewrite that does not parse was committed
+  ; anyway — once with an unbalanced paren in `main.rebis`, once with a
+  ; fifty-byte placeholder a model invented when asked to restore a file it did
+  ; not have — and because `main.rebis` IS the program, a run could not start to
+  ; reach `money-heal`, which is the step written to repair exactly this.
+  ;
+  ; That is the shape of the bug: the repair lives inside the thing that broke.
+  ; So the gate has to sit BEFORE the commit, where the working tree is still
+  ; revertible with `git checkout -- .`, rather than after it, where reverting
+  ; means knowing which commit to go back to.
+  ;
+  ; Deterministic. `rebis check` and `python3 -c ast.parse` answer this exactly,
+  ; and a model asked whether source parses will sometimes say yes about source
+  ; that does not.
+  ;
+  ; Cost: one firing.
+  (~ w-parses ()
+    '(m-binary
+       (m-do ($ "Check that this repository still parses. Run exactly:\n\n"
+                "  for f in main.rebis modules/money/*.rebis; do rebis check "
+                "\"$f\" >/dev/null || echo \"BROKEN $f\"; done\n"
+                "  python3 -c 'import ast,sys;[ast.parse(open(f).read()) for f "
+                "in sys.argv[1:]]' bin/*.py\n\n"
+                "Report the word INTACT if neither command printed anything and "
+                "both exited zero. Otherwise report BROKEN followed by what they "
+                "printed. Do not repair anything and do not edit any file — this "
+                "is a check, and what happens next depends on the answer being "
+                "the truth about the tree as it stands."))))
+
   ; (w-commit note) — make this round part of the history.
   ;
   ; Every round commits, whether or not it improved anything. A history with
   ; only the successes in it cannot answer "what did we try that failed", which
   ; is the question the next round most needs answered.
+  ;
+  ; Gated on the tree still parsing. A commit is what makes a rewrite survive
+  ; `git checkout -- .`, so committing source that does not parse is the one
+  ; act that turns a recoverable mistake into a permanent one.
   (~ w-commit (note)
-    '(m-do ($ "Stage everything except state/ and logs/, and commit with the "
-              "message: " ,note
-              ". If there is nothing to commit, say so. Report the short hash.")))
+    '(% (w-parses)
+        (m-do ($ "Stage everything except state/ and logs/, and commit with the "
+                  "message: " ,note
+                  ". If there is nothing to commit, say so. Report the short hash."))
+        (w-revert ($ "the rewrite did not parse, so it was never committed: "
+                     ,note))))
 
   ; (w-rewrite target finding before after) — one guarded rewrite.
   ;
