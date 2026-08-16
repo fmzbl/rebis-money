@@ -12,8 +12,8 @@ submission code. It cannot trade.
 **The system is one Rebis program.** `main.rebis` repairs the repository, then
 runs the improvement cycle in `modules/money/cycle.rebis`: generate a candidate
 from six deliberately disagreeing angles, measure it on a fold it has never been
-measured on, gate it, adopt or reject it, and stop when improving stops paying
-for itself.
+measured on, gate it, adopt or reject it, and renew the sample when improving
+stops paying for itself.
 
 **Python does only what a language should not.** It iterates bars, applies costs,
 reduces a run to numbers, and talks to the network. It makes no research
@@ -101,9 +101,9 @@ model; the host does it instead.
 Ctrl-C, a kill, a crash: all of them are fine, and none of them lose ground.
 `state/strategy.json` holds the incumbent, which is the bar the next round has to
 beat, and the prompt journal replays every model call that already completed — so
-a restart continues from the cut rather than from the beginning. A run that ends
-in under two minutes having done no work is counted, and five in a row stop the
-loop rather than spinning, leaving the failure on screen.
+a restart continues from the cut rather than from the beginning. Transient
+provider and server failures are retried by Kaos with Fibonacci backoff; they do
+not discard the research result or become a terminal pause.
 
 `bin/immortal.sh` and `bin/immortal.plist` remain for the one thing no process
 can do for itself: surviving a **reboot**. They are optional now rather than the
@@ -116,9 +116,15 @@ active ticket is scheduled next; liquidity breaks ties but never permanently
 excludes a market.
 
 `state/knowledge.sqlite3` is durable evidence memory across process restarts. It
-stores observed markets, immutable dataset identities, and experiment results;
+stores observed markets, immutable dataset identities, experiment results,
+promotion status, and cited web research;
 `state/market-universe.json` is the readable latest market snapshot. Neither is
 an execution path: the whole system remains paper-only.
+
+Before candidate generation, a tool agent uses Kaos's native `web_search` and
+`fetch` capabilities to gather current public information and persist source
+URLs and summaries. Web material may motivate a hypothesis, but it cannot enter
+the deterministic strategy function or replace frozen numerical backtest data.
 
 ## What it is trying to do
 
@@ -230,9 +236,10 @@ calls.
 
 ## How a candidate is judged
 
-Anchored walk-forward, five folds by default. Fold *k* trains on every bar before
-block *k* and is tested on block *k*, so **each block is a holdout exactly
-once** — the fold advances with the round, and running out of folds is itself a
+Anchored walk-forward, five folds by default. The sample is split into six
+blocks: fold *k* trains on every preceding block and tests on the next unseen
+block, so **each test block is a holdout exactly once** — the fold advances with
+the round, and running out of folds is itself a
 reason to stop. A fixed 70/30 split stops being a holdout the moment a second
 candidate is scored against it, which matters here because the system appends
 candidates indefinitely.

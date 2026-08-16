@@ -52,6 +52,31 @@ class KnowledgeTest(unittest.TestCase):
                 self.assertEqual(connection.execute(
                     "SELECT symbol, last_bar_ms FROM datasets").fetchone(), ("BTC", 7))
 
+    def test_native_web_research_citations_are_durable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "knowledge.sqlite3"
+            receipt = Path(directory) / "research.json"
+            receipt.write_text(json.dumps({
+                "symbol": "BTC", "query": "current BTC funding",
+                "fetched_at": 123,
+                "sources": [{"title": "Funding", "url": "https://example.test/funding",
+                             "summary": "Hourly funding details."}],
+            }))
+            knowledge.register_research(receipt, db)
+            with knowledge.connect(db) as connection:
+                self.assertEqual(connection.execute(
+                    "SELECT symbol,url FROM web_research").fetchone(),
+                    ("BTC", "https://example.test/funding"))
+
+    def test_promoted_experiment_is_marked_accepted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "knowledge.sqlite3"
+            knowledge.record_experiment_data({"symbol": "BTC", "strategy": "trial"}, db)
+            knowledge.accept_latest("BTC", db)
+            with knowledge.connect(db) as connection:
+                self.assertEqual(connection.execute(
+                    "SELECT accepted FROM experiments").fetchone()[0], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

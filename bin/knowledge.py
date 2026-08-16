@@ -153,9 +153,42 @@ def record_experiment_data(receipt, db_path=DEFAULT_DB):
         return cursor.lastrowid
 
 
+def register_research(path, db_path=DEFAULT_DB):
+    """Persist a Kaos-native web research receipt and its citations."""
+    receipt = json.loads(Path(path).read_text())
+    symbol = receipt.get("symbol")
+    query = receipt.get("query")
+    sources = receipt.get("sources")
+    if not symbol or not query or not isinstance(sources, list):
+        raise ValueError("research needs symbol, query, and a sources list")
+    fetched_at = float(receipt.get("fetched_at", time.time()))
+    with connect(db_path) as db:
+        for source in sources:
+            if not all(source.get(key) for key in ("title", "url", "summary")):
+                raise ValueError("each research source needs title, url, and summary")
+            db.execute("""
+              INSERT INTO web_research(fetched_at,symbol,query,url,title,summary)
+              VALUES(?,?,?,?,?,?) ON CONFLICT(symbol,url) DO UPDATE SET
+                fetched_at=excluded.fetched_at, query=excluded.query,
+                title=excluded.title, summary=excluded.summary
+            """, (fetched_at, symbol, query, source["url"], source["title"],
+                  source["summary"]))
+
+
+def accept_latest(symbol, db_path=DEFAULT_DB):
+    """Mark the newest completed experiment for a symbol as promoted."""
+    with connect(db_path) as db:
+        row = db.execute("SELECT id FROM experiments WHERE symbol=? "
+                         "ORDER BY created_at DESC, id DESC LIMIT 1", (symbol,)).fetchone()
+        if row is None:
+            raise ValueError(f"no completed experiment for {symbol}")
+        db.execute("UPDATE experiments SET accepted=1 WHERE id=?", (row[0],))
+        return row[0]
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("init", "sync-markets", "universe", "next-ticket", "register-dataset", "record-experiment"))
+    parser.add_argument("command", choices=("init", "sync-markets", "universe", "next-ticket", "register-dataset", "record-experiment", "register-research", "accept-latest"))
     parser.add_argument("value", nargs="?")
     parser.add_argument("--db", default=str(DEFAULT_DB))
     args = parser.parse_args(argv)
@@ -179,6 +212,15 @@ def main(argv):
         if not args.value:
             parser.error("record-experiment requires a JSON receipt path")
         print(record_experiment(args.value, args.db))
+    elif args.command == "register-research":
+        if not args.value:
+            parser.error("register-research requires a JSON receipt path")
+        register_research(args.value, args.db)
+        print(args.value)
+    elif args.command == "accept-latest":
+        if not args.value:
+            parser.error("accept-latest requires a symbol")
+        print(accept_latest(args.value, args.db))
 
 
 if __name__ == "__main__":

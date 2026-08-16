@@ -100,6 +100,10 @@
               "every leg. For a new rule write state/candidate_engine.py with "
               "`plan(candles, cfg)`; it may read only those candles. For knob "
               "tuning leave that file absent. Validate the JSON and Python. "
+              "Remove state/score/train and state/score/test, recreate both, "
+              "and prewrite annualized_return as 0/10000, trades as 0, and "
+              "degenerate as 1 in each. These are fail-closed ports that the "
+              "measurement overwrites only on success. "
               "Do not measure or alter bin/.\n\nSpecification:\n" ,spec)))
 
   ; (c-run fold window) — measure the prepared candidate without mutating it.
@@ -139,7 +143,7 @@
   ; call sites in `c-verdict`, which choose values that route a missing score
   ; into the rejection path already written for a meaningless one.
   (~ c-measured (window metric absent)
-    '(m-port ($ "state/score/" ,window "/" ,metric) ,absent))
+    '(std-obtained (&: ($ "state/score/" ,window "/" ,metric))))
 
   ; (c-survives spec fold) — does this candidate survive a holdout it has never
   ; been measured on?
@@ -242,14 +246,7 @@
                       ; champion lost to a kill means the next run starts from
                       ; nothing and re-earns ground it already had.
                       (-> (c-adopt spec scored ,fold)
-                          (-> (money-checkpoint "rewrite" "adopting a better candidate")
-                              ; Which file to change is itself a judgement. A
-                              ; better candidate may mean the strategy was wrong,
-                              ; or that the search which found it was — and the
-                              ; second is the one a system that only ever edits
-                              ; bin/strategy.py can never fix about itself.
-                              (-> (w-rewrite (c-what-to-change spec) spec ,best scored)
-                                  scored)))
+                          scored)
                       ; Not better: keep the incumbent, and remember why.
                       (-> (money-correct "candidate"
                                          ($ "scored " scored " against incumbent " ,best))
@@ -296,6 +293,9 @@
                 "UTC timestamp, the held-out annualised return " ,scored
                 " as a ratio of the form n/10000, the fold " ,fold
                 ", and the dataset hash from state/score/test/, if present.\n\n"
+                "4. For every symbol in state/candidate.json, run "
+                "`python3 bin/knowledge.py accept-latest SYMBOL` so durable "
+                "knowledge distinguishes promoted evidence from rejected trials.\n\n"
                 "Change nothing else. This authorises no trading.\n\n"
                 "Specification:\n" ,spec)))))
 
@@ -464,6 +464,7 @@
        (m-do ($ "This research sample is spent: " ,why
                 ".\n\nGet bars that have never been measured. Do not return "
                 "until you have them.\n\n"
+                "First delete any stale state/renewed file.\n"
                 "1. Read the newest file in state/datasets/ and note the `t` of "
                 "its last bar. If the directory is empty, treat that as no bars "
                 "and skip to step 3.\n"
@@ -484,7 +485,7 @@
                 "Do not delete any existing dataset — the measurements already "
                 "taken refer to them. Do not change any code, and do not touch "
                 "state/strategy.json. Report only the path you froze.")))
-         (m-port "state/renewed" |0|)))
+         (std-obtained (&: "state/renewed"))))
 
   ; (c-baseline fold) — what the incumbent strategy scores on this fold.
   ;
@@ -514,6 +515,6 @@
                 "there is no champion yet the command says so and exits "
                 "non-zero, which is expected on a first run — report that "
                 "plainly and do not create one.")))
-         (m-port "state/score/baseline/annualized_return" |0|)))
+         (std-obtained (&: "state/score/baseline/annualized_return"))))
 
 )

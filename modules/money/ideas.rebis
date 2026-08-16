@@ -76,11 +76,18 @@
   (~ money-ideas ()
     '(std-imagined
        (-> (money-cheap
-             (m-do ($ "Fetch current public web research before proposing a "
-                      "strategy. Run `TICKET=$(python3 bin/knowledge.py next-ticket); "
-                      "python3 bin/web_research.py \"$TICKET\"`. Read the resulting "
-                      "JSON, including its source URLs. Report the mechanisms, "
-                      "risks, and citations found. Do not trade or use private keys.")))
+             (m-do ($ "Research the current public web before proposing a strategy. "
+                      "Get the ticket with `python3 bin/knowledge.py next-ticket`. "
+                      "Use Kaos's native `web_search` tool to find current market, "
+                      "funding, open-interest and venue information, then use its "
+                      "`fetch` tool to read the most relevant primary sources. "
+                      "Do not substitute shell scraping or another search service. "
+                      "Write state/research/current.json with keys symbol, query, "
+                      "fetched_at, and sources; every source needs title, url and "
+                      "summary. Run `python3 bin/knowledge.py register-research "
+                      "state/research/current.json` to preserve it in SQLite. "
+                      "Report mechanisms, risks, and source URLs. Do not trade, "
+                      "authenticate, bypass robots rules, or use private keys.")))
        (money-expensive
          ([($ "Six strategy proposals are given. Choose the ONE most worth "
               "testing. Judge on: can its signal be computed exactly from OHLCV "
