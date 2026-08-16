@@ -33,6 +33,19 @@ def main(argv):
     target = Path("state/datasets") / f"{coin}_{interval}_{payload['sha256'][:12]}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(payload, indent=2) + "\n")
+    # The portfolio engine consumes normalized candles without touching the
+    # network. Keep this derived cache replaceable; the immutable payload above
+    # is the evidence and carries its hash.
+    normalized = [{"time": int(bar["t"]) / 1000,
+                   "open": float(bar["o"]), "high": float(bar["h"]),
+                   "low": float(bar["l"]), "close": float(bar["c"]),
+                   "volume": float(bar["v"])} for bar in bars]
+    cache = Path("state/candles") / f"{coin}-{interval}-{count}.json"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(normalized, separators=(",", ":")))
+    # Knowledge is an index over immutable evidence, never the evidence itself.
+    import knowledge
+    knowledge.register_dataset(target)
     print(target)
 
 

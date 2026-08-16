@@ -152,6 +152,7 @@ def simulate(spec, bars):
     sys.path.insert(0, str(Path(__file__).parent))
     import strategy
     returns, position, trades = [], 0, 0
+    costs = {"fees": 0.0, "slippage": 0.0, "funding": 0.0}
     prices = [bar["o"] for bar in bars]
     for index in range(len(bars) - 2):
         desired = strategy.signal(bars[: index + 1], spec)
@@ -160,6 +161,9 @@ def simulate(spec, bars):
         turnover = abs(desired - position)
         if turnover:
             trades += 1
+        costs["fees"] += turnover * TAKER_FEE
+        costs["slippage"] += turnover * SLIPPAGE
+        costs["funding"] += abs(desired) * FUNDING_PER_BAR
         entry, exit_price = prices[index + 1], prices[index + 2]
         move = (exit_price - entry) / entry if entry else 0.0
         returns.append(desired * move
@@ -168,8 +172,10 @@ def simulate(spec, bars):
         position = desired
     if position:  # closing cost of whatever is still open at the end
         returns.append(-abs(position) * (TAKER_FEE + SLIPPAGE))
+        costs["fees"] += abs(position) * TAKER_FEE
+        costs["slippage"] += abs(position) * SLIPPAGE
         trades += 1
-    return returns, trades
+    return returns, trades, costs
 
 
 def measure(returns, interval):
@@ -242,10 +248,16 @@ def main(argv):
     selected = window(bars, args.window, args.split, args.fold, args.folds)
     if len(selected) < 4:
         raise ValueError(f"{args.window} window has only {len(selected)} bars")
-    returns, trades = simulate(spec, selected)
+    returns, trades, costs = simulate(spec, selected)
     result = measure(returns, interval)
     result.update(trades=trades, window=args.window, interval=interval,
                   dataset_sha256=digest, dataset_bars=len(bars), gap_bars=gaps,
+                  fees_paid=round(costs["fees"], 8),
+                  slippage_cost=round(costs["slippage"], 8),
+                  funding_paid=round(costs["funding"], 8),
+                  cost_model={"taker_fee_per_side": TAKER_FEE,
+                              "slippage_per_fill": SLIPPAGE,
+                              "funding_per_bar": FUNDING_PER_BAR},
                   protocol=(f"walk-forward fold {args.fold}/{args.folds}"
                             if args.folds else f"split {args.split}%"))
     result["ratios"] = {key: as_ratio(result[key]) for key in

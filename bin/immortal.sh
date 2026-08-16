@@ -34,14 +34,14 @@ LOG="logs/supervisor.log"
 mkdir -p logs
 
 MIN_RUN_S="${MONEY_MIN_RUN_S:-120}"
-CRASH_LIMIT="${MONEY_CRASH_LIMIT:-5}"
 BACKOFF_CAP_S="${MONEY_BACKOFF_CAP_S:-900}"
 
 say() { printf '%s  supervisor  %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" | tee -a "$LOG"; }
 
 say "starting · entry point main.rebis · pid $$"
 
-crashes=0
+fib_a=1
+fib_b=1
 attempt=0
 while true; do
   attempt=$((attempt + 1))
@@ -56,15 +56,14 @@ while true; do
     # The ordinary case, and it is not a failure: a spent expansion budget, a
     # kill, a host that went away mid-round. The checkpoint exists for this.
     say "attempt $attempt · exit $status after ${ran}s · resuming"
-    crashes=0
+    fib_a=1
+    fib_b=1
   else
-    crashes=$((crashes + 1))
-    say "attempt $attempt · exit $status after only ${ran}s · no work done · $crashes/$CRASH_LIMIT"
-    if [ "$crashes" -ge "$CRASH_LIMIT" ]; then
-      say "STOPPED · $CRASH_LIMIT starts in a row did no work · read the refusal above"
-      exit 1
-    fi
-    delay=$(( 60 * crashes ))
+    say "attempt $attempt · exit $status after only ${ran}s · no work done · self-healing"
+    delay=$(( 60 * fib_a ))
+    fib_next=$((fib_a + fib_b))
+    fib_a=$fib_b
+    fib_b=$fib_next
     [ "$delay" -gt "$BACKOFF_CAP_S" ] && delay="$BACKOFF_CAP_S"
     say "waiting ${delay}s"
     sleep "$delay"

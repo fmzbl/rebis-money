@@ -29,7 +29,7 @@ TIMEOUT = 20
 
 
 def post(body, testnet=False):
-    """One request to the info endpoint."""
+    """A self-healing request to the public info endpoint."""
     url = TESTNET if testnet else MAINNET
     data = json.dumps(body).encode()
     request = urllib.request.Request(
@@ -37,13 +37,23 @@ def post(body, testnet=False):
         data=data,
         headers={"Content-Type": "application/json"},
     )
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-            return json.loads(response.read())
-    except urllib.error.HTTPError as error:
-        raise SystemExit(f"hyperliquid {error.code}: {error.read()[:200]!r}")
-    except urllib.error.URLError as error:
-        raise SystemExit(f"hyperliquid unreachable: {error.reason}")
+    previous, delay = 1, 1
+    attempt = 0
+    while True:
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+                return json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            if error.code not in (408, 425, 429) and not 500 <= error.code < 600:
+                raise SystemExit(f"hyperliquid {error.code}: {error.read()[:200]!r}")
+            reason = f"HTTP {error.code}"
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
+            reason = str(error)
+        attempt += 1
+        print(f"hyperliquid unavailable ({reason}); recovery attempt {attempt} in {delay}s",
+              file=sys.stderr, flush=True)
+        time.sleep(delay)
+        previous, delay = delay, min(60, previous + delay)
 
 
 def candles(coin, interval, count, testnet=False):
@@ -79,6 +89,11 @@ def account(address, testnet=False):
 def meta(testnet=False):
     """The tradable universe, with each instrument's leverage and decimals."""
     return post({"type": "meta"}, testnet)
+
+
+def meta_and_asset_contexts(testnet=False):
+    """Tradable universe plus live public market statistics."""
+    return post({"type": "metaAndAssetCtxs"}, testnet)
 
 
 def write_account_state(address, testnet=False, path="state/account.json"):
@@ -147,6 +162,8 @@ def main(argv):
         print(json.dumps(write_account_state(address, testnet), indent=2))
     elif verb == "meta":
         print(json.dumps(meta(testnet)))
+    elif verb == "markets":
+        print(json.dumps(meta_and_asset_contexts(testnet)))
     else:
         raise SystemExit(f"unknown verb {verb!r}\n{__doc__}")
 

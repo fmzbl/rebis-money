@@ -83,7 +83,8 @@
                   ; remembered to check them — including transitions added later
                   ; by the system rewriting itself.
                   (@ (money-within-limits)
-                     (money-improve (money-paper-mandate))))))
+                     (-> (money-market-universe "the incumbent held-out return")
+                         (money-improve (money-paper-mandate)))))))
         ; Preflight refused. Record it where a person looks and stop; do not
         ; repair, fetch, or reason about a machine that said it was not ready.
         (m-do ($ "Refused" ready

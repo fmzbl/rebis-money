@@ -109,6 +109,17 @@ loop rather than spinning, leaving the failure on screen.
 can do for itself: surviving a **reboot**. They are optional now rather than the
 way to run this.
 
+Market discovery is dynamic. At startup and sample renewal the system reads
+Hyperliquid's complete active perpetual universe and public asset contexts, so
+new listings become eligible without editing configuration. The least-tested
+active ticket is scheduled next; liquidity breaks ties but never permanently
+excludes a market.
+
+`state/knowledge.sqlite3` is durable evidence memory across process restarts. It
+stores observed markets, immutable dataset identities, and experiment results;
+`state/market-universe.json` is the readable latest market snapshot. Neither is
+an execution path: the whole system remains paper-only.
+
 ## What it is trying to do
 
 **Beat its own held-out annualised return, repeatedly.** Not a fixed target: the

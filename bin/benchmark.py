@@ -23,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHAMPION = ROOT / "state/strategy.json"
+CHAMPION_ENGINE = ROOT / "state/strategy_engine.py"
 
 
 def champion_spec():
@@ -77,6 +78,10 @@ def main(argv):
     parser.add_argument("--folds", type=int, default=0)
     parser.add_argument("--emit")
     args = parser.parse_args(argv)
+    if args.emit:
+        placeholder = ROOT / args.emit
+        placeholder.mkdir(parents=True, exist_ok=True)
+        (placeholder / "annualized_return").write_text("0/10000")
     spec, kind = champion_spec()
     holding = ROOT / "state/baseline-spec.json"
     holding.parent.mkdir(parents=True, exist_ok=True)
@@ -97,6 +102,8 @@ def main(argv):
         command = [sys.executable, "bin/measure.py",
                    "--config", str(holding), "--group", "unselected",
                    "--fold", str(max(1, args.fold)), "--folds", str(max(1, args.folds))]
+        if CHAMPION_ENGINE.exists():
+            command += ["--engine", str(CHAMPION_ENGINE)]
         if args.emit:
             command += ["--emit", args.emit]
     else:

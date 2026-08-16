@@ -104,5 +104,12 @@
   ; implementation may change without changing the coordinator's intake.
   (~ money-market-universe (target)
     '(money-expert
-       ($ "Choose a small, liquid, diversified Hyperliquid perpetual-ticket universe for paper research. Choose the number of tickets yourself from the evidence; do not assume a user-selected market list. Account for liquidity, correlations, data availability, and regime diversity. Then use tools to write state/run-config.json with exactly: target_annual_return, market_universe, maximum_tickets. Set target_annual_return to " ,target ", market_universe to a comma-separated list you chose, and maximum_tickets to the number you chose. Never place an order, read a key, or change code. Report the selected tickets and why.")))
+       ($ "Run `python3 bin/knowledge.py sync-markets` to refresh the complete "
+          "active Hyperliquid perpetual universe. Treat every active ticket as "
+          "eligible paper-research territory; do not freeze a hand-picked list. "
+          "Use volume and open interest to schedule data collection, not to "
+          "permanently exclude newer or smaller markets. Write state/run-config.json "
+          "with target_annual_return " ,target ", market_universe set to ALL_ACTIVE, "
+          "and knowledge_database state/knowledge.sqlite3. Never place an order, "
+          "read a key, or change code. Report the active count and next least-tested ticket.")))
 )

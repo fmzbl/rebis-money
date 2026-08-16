@@ -16,6 +16,7 @@ mechanical work.
 import ast
 import json
 import os
+import sqlite3
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,6 +67,19 @@ def main():
         if moved:
             notes.append(f"quarantined torn {name} as {moved}")
 
+    knowledge = STATE / "knowledge.sqlite3"
+    if knowledge.exists():
+        try:
+            with sqlite3.connect(knowledge) as database:
+                status = database.execute("PRAGMA quick_check").fetchone()[0]
+            if status != "ok":
+                raise sqlite3.DatabaseError(status)
+        except sqlite3.DatabaseError as error:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            aside = STATE / f"knowledge.corrupt-{stamp}.sqlite3"
+            knowledge.replace(aside)
+            notes.append(f"quarantined corrupt knowledge database as {aside.name}: {error}")
+
     # A phase file naming something that is not a phase is a torn write, and the
     # honest reading is to start from the beginning rather than resume a phase
     # that does not exist.
@@ -76,7 +90,7 @@ def main():
             phase.unlink()
             notes.append(f"discarded unrecognised phase {written!r}")
 
-    for required in ("hyperliquid.py", "backtest.py", "benchmark.py", "strategy.py"):
+    for required in ("hyperliquid.py", "knowledge.py", "backtest.py", "benchmark.py", "strategy.py"):
         if not (ROOT / "bin" / required).exists():
             problems.append(f"bin/{required} is missing and cannot be guessed at")
 

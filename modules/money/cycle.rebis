@@ -89,38 +89,34 @@
              (money-sharpen idea)
              ($ "REJECTED: already tried — " idea)))))
 
-  ; (c-run spec fold window) — measure, and leave the numbers on disk.
+  ; Prepare exactly once: train and test must share one frozen experiment.
+  (~ c-prepare (spec)
+    '(m-do ($ "Prepare this specification once for both train and test. Run "
+              "`python3 bin/knowledge.py sync-markets`; choose TICKET with "
+              "`python3 bin/knowledge.py next-ticket`; fetch it with "
+              "`python3 bin/fetch_data.py \"$TICKET\" 1h 5000`. Delete any "
+              "stale state/candidate_engine.py first. Write state/candidate.json "
+              "with `symbols: [TICKET]`, and `bars: 5000`, `interval: 1h` on "
+              "every leg. For a new rule write state/candidate_engine.py with "
+              "`plan(candles, cfg)`; it may read only those candles. For knob "
+              "tuning leave that file absent. Validate the JSON and Python. "
+              "Do not measure or alter bin/.\n\nSpecification:\n" ,spec)))
+
+  ; (c-run fold window) — measure the prepared candidate without mutating it.
   ;
   ; The one firing in the measurement path. The agent writes the specification,
   ; runs the backtest for one fold and one window, and emits the scalars; it is
   ; never asked what the numbers were.
-  (~ c-run (spec fold window)
-    '(m-do ($ "Turn this specification into something measurable, then measure "
-              "it. There are TWO ways, and the second is the one that matters.\n\n"
-              "A. KNOBS. If the idea is the existing breakout rule with "
-              "different numbers, write state/candidate.json holding "
-              "`riskPct`, `maxConcurrent` and a `legs` array; each leg holds "
-              "`engine`, `interval`, `riskMul`, and any of swingDonchian, "
-              "swingEmaFast, swingStopAtr, swingTargetAtr, swingMaxHold, "
-              "withTrendOnly, cooldownBars. A key outside that set is ignored, "
-              "so inventing one measures as no change at all.\n\n"
-              "B. A NEW RULE. If the idea is a different signal — and it "
-              "usually is — write state/candidate_engine.py exposing "
-              "`plan(candles, cfg)` that returns an engine.Trade or None, and "
-              "still write state/candidate.json for the sizing and "
-              "concurrency. Copy bin/engine.py's `plan` and change it. Import "
-              "anything you need from bin/engine.py; whatever you do not "
-              "define is taken from there.\n\n"
-              "The one rule a new signal MUST keep: read only `candles`. Not "
-              "the clock, not a file, not the network. Anything else makes the "
-              "backtest measure something live trading will not reproduce, and "
-              "the difference will look exactly like profit.\n\n"
-              "Then run exactly:\n\n"
+  (~ c-run (fold window)
+    '(m-do ($ "Measure the already-prepared candidate.\n\n"
+              "The candidate is already prepared. Do not select another ticket, "
+              "fetch data, or rewrite state/candidate.json or its engine.\n\n"
+              "Run exactly:\n\n"
               "  python3 bin/measure.py --config state/candidate.json "
               "--group " ,window " --fold " ,fold " --folds " (c-folds)
               " --emit state/score/" ,window
               " [--engine state/candidate_engine.py]\n\n"
-              "Include the --engine flag only when you wrote one. Report the "
+              "Include the --engine flag only when the file exists. Report the "
               "exit status and the JSON it printed. Do not interpret the "
               "numbers, and do not edit anything under bin/.")))
 
@@ -170,8 +166,9 @@
   ; sequence say the same thing and say it in the vocabulary every other program
   ; will use, which is the point of putting it in the library.
   (~ c-measure-both (spec fold)
-    '(-> (std-performed (c-run ,spec ,fold "train"))
-         (std-performed (c-run ,spec ,fold "test"))))
+    '(-> (std-performed (c-prepare ,spec))
+         (-> (std-performed (c-run ,fold "train"))
+             (std-performed (c-run ,fold "test")))))
 
   ; (c-verdict fold) — read the measurements in, once, and judge them.
   ;
@@ -292,7 +289,10 @@
                 "`fast`/`slow` shape: bin/benchmark.py dispatches on this "
                 "file's shape, so that would silently swap the evaluator back "
                 "to the retired momentum toy and throw the bar away.\n"
-                "2. Append one line of compact JSON to logs/ledger.jsonl with a "
+                "2. If state/candidate_engine.py exists, copy it exactly to "
+                "state/strategy_engine.py. Otherwise delete any stale "
+                "state/strategy_engine.py. The engine is part of the champion.\n"
+                "3. Append one line of compact JSON to logs/ledger.jsonl with a "
                 "UTC timestamp, the held-out annualised return " ,scored
                 " as a ratio of the form n/10000, the fold " ,fold
                 ", and the dataset hash from state/score/test/, if present.\n\n"
@@ -393,7 +393,7 @@
   ; producing data nobody has selected against, which is the only honest supply of
   ; holdout there is.
   (~ c-from-fold (mandate fold)
-    '(% |([less] ,fold (c-folds))|
+    '(% (n-at-least (c-folds) ,fold)
         (std-imagined (c-attempt ,mandate ,fold))
         (-> (c-renew "every fold of this sample has been spent")
             (c-from-fold ,mandate |1|))))
@@ -460,7 +460,7 @@
   ; process; it now answers `|0|`, which reads as "the sample did not move" —
   ; true, and the next round asks again.
   (~ c-renew (why)
-    '(-> (std-performed
+    '(-> (std-imagined
        (m-do ($ "This research sample is spent: " ,why
                 ".\n\nGet bars that have never been measured. Do not return "
                 "until you have them.\n\n"
@@ -472,7 +472,11 @@
                 "since that last bar, `sleep 600` and check again. Keep waiting. "
                 "This wait is deliberate and is not a failure — the system cannot "
                 "learn anything from bars that do not exist yet.\n"
-                "3. Run `python3 bin/fetch_data.py BTC 1h 1000`.\n"
+                "3. Run `python3 bin/knowledge.py sync-markets`. Then run "
+                "`TICKET=$(python3 bin/knowledge.py next-ticket)` followed by "
+                "`python3 bin/fetch_data.py \"$TICKET\" 1h 5000`. This "
+                "rotates through every active Hyperliquid ticket, preferring the "
+                "least-tested instead of hard-coding BTC.\n"
                 "4. Confirm the new snapshot's last bar `t` is GREATER than the "
                 "one you noted. If it is not, go back to step 2.\n"
                 "5. Write the new file's sha256 (the `sha256` field inside it) to "

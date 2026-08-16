@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import engine as default_engine  # noqa: E402
+import knowledge  # noqa: E402
 from engine import cfg_with, simulate  # noqa: E402
 
 # The candidate may replace the SIGNAL, not only its knobs.
@@ -48,9 +49,17 @@ def load_engine(path: str | None):
     spec = importlib.util.spec_from_file_location("candidate_engine", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    for name in ("plan", "backtest", "simulate"):
-        if not hasattr(mod, name):
-            setattr(mod, name, getattr(default_engine, name))
+    if not hasattr(mod, "plan"):
+        raise ValueError("candidate engine must expose plan(candles, cfg)")
+    if not hasattr(mod, "backtest"):
+        candidate_plan = mod.plan
+
+        def candidate_backtest(candles, cfg):
+            return default_engine.backtest(candles, cfg, planner=candidate_plan)
+
+        mod.backtest = candidate_backtest
+    if not hasattr(mod, "simulate"):
+        mod.simulate = default_engine.simulate
     return mod
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,6 +90,11 @@ GROUPS = {
     "fresh": NAUNET_FRESH,
     "naunet": NAUNET_HELDOUT + NAUNET_FRESH,
     "unselected": UNSELECTED,
+    # Temporal separation is performed by --fold/--folds. These aliases are
+    # the Rebis cycle's names for the two measurements, and a candidate's own
+    # `symbols` overrides both with its Hyperliquid research ticket.
+    "train": UNSELECTED,
+    "test": UNSELECTED,
 }
 
 LEGS_FAST = [
@@ -145,13 +159,20 @@ def run_leg(leg, universe, window, missing, eng):
     return fills, f"swing/{interval}"
 
 
-def score(combo, universe, fold, folds, eng=None):
+def score(combo, universe, fold, folds, eng=None, window_mode="test"):
     eng = eng or default_engine
     window = None
     if folds > 1:
         start, end = fold_calendar(combo["legs"], universe)
-        width = (end - start) / folds
-        window = (start + (fold - 1) * width, start + fold * width)
+        if not math.isfinite(start) or not math.isfinite(end) or end <= start:
+            raise ValueError("no common candle span for requested universe")
+        # folds+1 blocks: fold k trains on everything before its unseen test
+        # block. This gives fold 1 a real training block instead of an empty
+        # prefix and never scores train and test on the same timestamps.
+        width = (end - start) / (folds + 1)
+        boundary = start + fold * width
+        window = ((start, boundary) if window_mode == "train"
+                  else (boundary, boundary + width))
     missing = set()
     fills, labels = [], []
     for leg in combo["legs"]:
@@ -175,6 +196,10 @@ def score(combo, universe, fold, folds, eng=None):
         "trades": n,
         "taken": r["taken"],
         "skipped": r["skipped"],
+        "fees_paid": round(r["feesPaid"], 2),
+        "slippage_cost": round(r["slippageCost"], 2),
+        "funding_paid": round(r["fundingPaid"], 2),
+        "cost_model": r["costModel"],
         "avg_hold_days": round(sum(f.exit_time - f.entry_time for f in fills) / n / 86400, 2) if n else 0,
         "win_rate": round(sum(1 for f in fills if f.r > 0) / n, 4) if n else 0,
         "years": round(years, 2),
@@ -318,8 +343,13 @@ def main(argv):
 
     try:
         combo = json.loads(Path(args.config).read_text()) if args.config else PRESET[args.preset]
-        result = score(combo, GROUPS[args.group], max(1, args.fold), max(1, args.folds),
-                       load_engine(args.engine))
+        universe = combo.get("symbols") or GROUPS[args.group]
+        if not isinstance(universe, list) or not universe or not all(
+                isinstance(symbol, str) and symbol for symbol in universe):
+            raise ValueError("config symbols must be a non-empty string list")
+        result = score(combo, universe, max(1, args.fold), max(1, args.folds),
+                       load_engine(args.engine),
+                       args.group if args.group in ("train", "test") else "test")
     except Exception as exc:
         # The placeholders stand. Say why on stderr for the agent to report, and
         # exit non-zero — but the run downstream survives either way, which is
@@ -334,6 +364,21 @@ def main(argv):
     print(out)
     if emitting:
         emit_scalars(emitting, result, out)
+    # Scheduling memory is written only after a complete measurement. Failed
+    # attempts retain their placeholder files but do not make a ticket look
+    # explored. The score remains computed above by the fixed instrument.
+    if combo.get("symbols"):
+        for symbol in combo["symbols"]:
+            knowledge.record_experiment_data({
+                "symbol": symbol,
+                "strategy": combo.get("name", "candidate"),
+                "fold": max(1, args.fold),
+                "annualized_return": result.get("annualized_return"),
+                "sharpe": result.get("sharpe"),
+                "max_drawdown": result.get("max_drawdown_pct", 0) / 100,
+                "accepted": False,
+                "group": args.group,
+            })
     return 0
 
 

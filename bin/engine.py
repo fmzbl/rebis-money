@@ -62,6 +62,10 @@ DEFAULTS = {
 SWING_MIN_BARS = 60
 FEE_PCT = 0.045       # per fill side, % of notional
 SLIPPAGE_PCT = 0.02   # per fill, % adverse
+# Conservative funding reserve per hour of held notional. Historical funding
+# snapshots can replace this estimate when present; omitting carry altogether
+# makes long-duration perpetual strategies look artificially attractive.
+FUNDING_PCT_PER_HOUR = 0.00125
 START_BALANCE = 10000
 
 
@@ -210,17 +214,22 @@ class Fill:
     r: float
     stop_frac: float
     reason: str
+    fee_r: float = 0.0
+    slippage_r: float = 0.0
+    funding_r: float = 0.0
 
 
-def backtest(candles, cfg) -> list[Fill]:
+def backtest(candles, cfg, planner=None) -> list[Fill]:
     """One symbol, one leg. Market entries at the NEXT bar's open.
 
     The signal is always a previous close — never the bar that produced it —
     which is what keeps the measurement free of lookahead.
     """
+    planner = planner or plan
     warmup = max(cfg["lookback"], 30)
     slip = SLIPPAGE_PCT / 100
     fee = FEE_PCT / 100
+    funding_per_hour = FUNDING_PCT_PER_HOUR / 100
     equity = float(START_BALANCE)
     out: list[Fill] = []
 
@@ -239,7 +248,12 @@ def backtest(candles, cfg) -> list[Fill]:
         units = t["notional"] / t["fill"]
         gross = (exit_px - t["fill"] if t["side"] == "long" else t["fill"] - exit_px) * units
         fees = fee * (t["notional"] + units * exit_px)
-        pnl = gross - fees
+        held_hours = max(0.0, (time - t["entry_time"]) / 3600)
+        funding = t["notional"] * funding_per_hour * held_hours
+        entry_slippage = abs(t["fill"] - t["raw_entry"]) * units
+        exit_slippage = abs(exit_px - raw_exit) * units
+        slippage_cost = entry_slippage + exit_slippage
+        pnl = gross - fees - funding
         equity += pnl
         # naunet stores the trade record through `r2` — two decimals — and the
         # portfolio walk then compounds THOSE numbers. Keeping full precision
@@ -253,6 +267,9 @@ def backtest(candles, cfg) -> list[Fill]:
             r=r2(pnl / t["risk_usd"]) if t["risk_usd"] > 0 else 0.0,
             stop_frac=abs(entry_r - stop_r) / entry_r if entry_r > 0 else 0.0,
             reason=reason,
+            fee_r=fees / t["risk_usd"] if t["risk_usd"] > 0 else 0.0,
+            slippage_r=slippage_cost / t["risk_usd"] if t["risk_usd"] > 0 else 0.0,
+            funding_r=funding / t["risk_usd"] if t["risk_usd"] > 0 else 0.0,
         ))
         open_t = None
         if reason == "sl":
@@ -275,6 +292,7 @@ def backtest(candles, cfg) -> list[Fill]:
                 if notional >= 10:
                     open_t = {
                         "side": leg.side, "fill": fill, "notional": notional,
+                        "raw_entry": bar["open"],
                         "risk_usd": notional * (abs(fill - leg.stop) / fill),
                         "stop": leg.stop, "target": leg.target,
                         "entry_index": i, "entry_time": bar["time"],
@@ -298,7 +316,7 @@ def backtest(candles, cfg) -> list[Fill]:
         # 3) Flat, nothing queued, past cooldown → read this bar's close.
         if open_t is None and pending is None and i >= cooldown_until and i < len(candles) - 1:
             window = candles[max(0, i + 1 - max(260, cfg["lookback"])): i + 1]
-            pending = plan(window, cfg)
+            pending = planner(window, cfg)
 
     return out
 
@@ -312,9 +330,16 @@ def simulate(fills, years, risk_pct, max_concurrent, margin_cap=True, max_levera
     `max_concurrent` are already open. `margin_cap` applies the live
     fit_to_margin per-slot cap, which binds hardest on the tight-stop 1h leg.
     """
-    opens = sorted(fills, key=lambda f: f.entry_time)
+    def by_entry(fill):
+        return fill.entry_time
+
+    def by_exit(position):
+        return position[0]
+
+    opens = sorted(fills, key=by_entry)
     equity = float(START_BALANCE)
     peak, max_dd, open_count, taken, skipped = equity, 0.0, 0, 0, 0
+    fees_paid = slippage_cost = funding_paid = 0.0
     pending: list[tuple[int, float, float]] = []   # (exit_time, risk_usd, r)
 
     def settle_until(time):
@@ -337,13 +362,21 @@ def simulate(fills, years, risk_pct, max_concurrent, margin_cap=True, max_levera
             if (margin_cap and f.stop_frac > 0) else full_risk
         open_count += 1
         taken += 1
+        fees_paid += risk_usd * f.fee_r
+        slippage_cost += risk_usd * f.slippage_r
+        funding_paid += risk_usd * f.funding_r
         pending.append((f.exit_time, risk_usd, f.r))
-        pending.sort(key=lambda p: p[0])
+        pending.sort(key=by_exit)
         peak = max(peak, equity)
     settle_until(math.inf)
 
     cagr = (math.pow(max(0.0001, equity / START_BALANCE), 1 / years) - 1) * 100 if years > 0 else 0.0
-    return {"cagr": cagr, "maxDD": max_dd, "taken": taken, "skipped": skipped, "finalEquity": equity}
+    return {"cagr": cagr, "maxDD": max_dd, "taken": taken, "skipped": skipped,
+            "finalEquity": equity, "feesPaid": fees_paid,
+            "slippageCost": slippage_cost, "fundingPaid": funding_paid,
+            "costModel": {"takerFeePctPerSide": FEE_PCT,
+                          "slippagePctPerFill": SLIPPAGE_PCT,
+                          "fundingPctPerHour": FUNDING_PCT_PER_HOUR}}
 
 
 if __name__ == "__main__":
