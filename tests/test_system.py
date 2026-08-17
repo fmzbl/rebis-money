@@ -246,14 +246,22 @@ class RebisTest(unittest.TestCase):
             for line in source.read_text().splitlines():
                 if "(/ " in line and ("claude:" in line or "ollama:" in line):
                     selectors.append(source.relative_to(ROOT).as_posix())
-        self.assertEqual(selectors, ["modules/money/metabolism.rebis"] * 4)
+        self.assertEqual(selectors, ["main.rebis"] + ["modules/money/metabolism.rebis"] * 4)
+
+    def test_every_route_is_qwen_3_8_27b(self):
+        routed = "\n".join(rebis_code_only(source) for source in REBIS_FILES)
+        routes = [line.strip() for line in routed.splitlines() if "(/ ollama:" in line]
+        self.assertEqual(len(routes), 5)
+        self.assertTrue(all("ollama:qwen3.8:27b\\192.168.10.198:11434" in route
+                            for route in routes), routes)
+        self.assertNotIn("deepseek", routed.lower())
+        self.assertIn("(/ ollama:qwen3.8:27b", rebis_code_only(ROOT / "main.rebis"))
 
     def test_the_expensive_model_reaches_only_the_unmeasured_decisions(self):
-        """`money-expensive` is claude:opus5 — hosted, metered, and the only role
-        that costs money by the call. It is for the judgements a backtest cannot
+        """`money-expensive` marks the judgements a backtest cannot
         catch: the self-rewrite, the file that rewrite targets, and the choice of
         which proposal a round is spent on. Everything a holdout can reject is
-        allowed to be wrong at local prices, which is what the gates are for.
+        allowed to be wrong and rejected, which is what the gates are for.
 
         The hot paths are named explicitly. The risk invariant runs after every
         arrow — fifteen times a round — and the measurement path runs twice per

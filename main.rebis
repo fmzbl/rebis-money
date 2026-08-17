@@ -42,7 +42,12 @@
 ; the program genuinely cannot fix: a binary that is not on PATH, and a naunet
 ; checkout that is not beside this repository. Those want a person, and the
 ; supervisor's five-short-runs rule is how a person is eventually told.
-(
+;
+; The outer framing is authoritative: Rebis Money uses qwen3.8:27b for every
+; prompt even when the launching shell or frontend selected another ambient
+; model. Role framings inside money/metabolism repeat this same route.
+(/ ollama:qwen3.8:27b\192.168.10.198:11434
+ (
   (# money/cycle)
 
   ; The mandate, as a value the risk invariant reads rather than as a question.
@@ -91,4 +96,4 @@
                  " Append that, with a UTC timestamp, to logs/blocked.log and "
                  "stop. Do not backtest, rewrite, fetch data, or change any "
                  "file other than that log."))))
-)
+))

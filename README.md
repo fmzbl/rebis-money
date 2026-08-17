@@ -164,44 +164,20 @@ All model choices are centralized in
 |---|---|---|---|
 | dumb | `qwen3.8:27b` | — | bounded mechanical triage |
 | cheap | `qwen3.8:27b` | 6 | the idea lenses |
-| expert | `deepseek-r1:32b` | — | risk and research review |
-| expensive | `deepseek-r1:32b` | 3 | the judgements a backtest cannot check |
+| expert | `qwen3.8:27b` | — | risk and research review |
+| expensive | `qwen3.8:27b` | 3 | the judgements a backtest cannot check |
 | *ambient* (`settings.env`) | `qwen3.8:27b` | ~21 | tool agents, gates, arrows |
 
-**Three of a round's thirty calls reason; twenty-seven work.** A tenth by call —
-and roughly 40% by wall clock, because the reasoner is 3.6× slower per token and
-writes more of them. Which of those is "the split" depends on what is scarce,
-and here that is time.
-
-Measured on this hardware, at a window of 8192:
-
-| model | loaded | on GPU | speed |
-|---|---|---|---|
-| `qwen3.8:27b` | 18.2 GB | 76% | **10.1 tok/s** |
-| `deepseek-r1:32b` | 22.3 GB | 70% | **2.8 tok/s** (load 55.6 s) |
-
-**Where the reasoning sits matters more than the ratio.** Neither model fits the
-16 GB card whole and they do not fit together, so every crossing is an eviction
-and a load from disk. A 70/30 mix drawn per call would cross about twelve times
-a round — eleven minutes spent moving weights and nothing else. Placed instead
-where it is few and contiguous, it crosses three times.
-
-`money/ideas` is the clearest case: its mediation runs on deepseek while the six
-lenses beneath it stay on qwen, because routing is lexical and the inner
-`money-cheap` wins for each branch. One reasoning call, six cheap ones, one
-crossing.
-
-**The lever, in the other direction.** If a round finishes fast enough that the
-lenses are worth reasoning over, move `money-cheap` to deepseek: six more
-reasoning calls, a tenth becomes three tenths by call, and the round grows by
-roughly half an hour at the rates above. One line in `metabolism.rebis`. Measure
-a round first — `ollama ps`, and the `note` Kaos prints when a model has been
-displaced from the GPU, are what say where the time went.
+Every route is pinned to `ollama:qwen3.8:27b` on the configured Ollama host.
+Role names remain because they describe what a call is responsible for and keep
+the orchestration readable; they do not select different models. This avoids
+weight eviction, provider drift, and a hidden fallback changing behavior midway
+through a round.
 
 ### When the top rung fires
 
-`money-expensive` is the only rung billed at a rate worth defending, so what
-governs it is a property of the call rather than an argument about importance.
+`money-expensive` is a semantic label for decisions worth extra scrutiny, so
+what governs it is a property of the call rather than an argument about importance.
 Both halves have to hold: **a backtest cannot catch a wrong answer here**, and
 **a wrong answer costs more than the call**.
 

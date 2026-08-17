@@ -2,91 +2,20 @@
 ; Every other money module uses the role symbols below.  This keeps routing
 ; reviewable and makes changing the ladder a one-line edit.
 ;
-; ── the roles, cheapest first ─────────────────────────────────────────────
-;
-;   money-dumb        qwen3.8:27b       bounded mechanical triage — a
-;                                       transcription, a 0/1
-;   money-cheap       qwen3.8:27b       generation, where breadth is worth
-;                                       more than depth
-;   money-expert      deepseek-r1:32b   reasoning: risk and research review
-;   money-expensive   deepseek-r1:32b   the judgements measurement cannot check
-;
-; Two models. THREE of a round's thirty calls reason and twenty-seven work — a
-; tenth by call, and about forty percent BY WALL CLOCK, because the reasoner is
-; 3.6x slower per token and writes more of them. Which of those two numbers is
-; "the split" depends on what is scarce, and on this hardware what is scarce is
-; time.
-;
-; The lenses were on deepseek and are not any more. Six reasoning calls to
-; generate candidates is the most defensible place to spend it — a candidate the
-; system never proposes is one no backtest can reject — and it was also, at 2.8
-; tok/s with a reasoner's token count, over half the round. `money-expert` keeps
-; the route so a caller that wants deliberation still has one to name; nothing
-; calls it today.
-;
-; ── the split is placed, not sprinkled ────────────────────────────────────
-;
-; Which calls go to which model matters more here than the ratio does, and the
-; reason is arithmetic rather than taste.
-;
-; Measured on this hardware, at a window of 8192:
-;
-;   qwen3.8:27b       18.2GB   76% on GPU   10.1 tok/s
-;   deepseek-r1:32b   22.3GB   70% on GPU    2.8 tok/s   load 55.6s
-;
-; Neither fits the 16GB card whole and they certainly do not fit together, so
-; every crossing between them is an eviction and a load from disk. A round that
-; alternated freely — or that drew each call at random from a 70/30 mix — would
-; cross about twelve times: eleven minutes a round spent moving weights and
-; nothing else.
-;
-; The per-token gap is the other half of the bill, and it is larger than it
-; looks. deepseek is 3.6x slower per token AND writes more of them, because it
-; reasons before answering: asked to count to forty it produced 776 tokens and
-; took five and a half minutes. That is the cost of the thirty percent, and it
-; is the reason the thirty percent is only the calls that are worth it.
-;
-; So the reasoning is placed where it is FEW and contiguous. `money/ideas` fires
-; its mediation on deepseek while the six lenses beneath it stay on qwen —
-; nesting demotes them explicitly, see the lexical-routing note below — and
-; `c-what-to-change` and `w-propose` are one call each. Three deepseek calls,
-; and the crossings that come with them.
-;
-; That is the whole design constraint, and it is why a ratio alone is not the
-; specification. A 70/30 mix drawn per call is the same two models, the same
-; arithmetic, and four times the reloading for no more thinking.
-;
-; ── what each model is FOR, given that ────────────────────────────────────
-;
-; deepseek-r1 reasons at length before answering, which is expensive per call
-; and worth it exactly where a wrong answer is not caught by measurement. Those
-; are the nine: the six lenses are where the system's originality comes from —
-; a candidate it never proposes is one no backtest can reject — and the three
-; judgements are named below.
-;
-; qwen3.8 does the work: reading files, writing them, running commands,
-; answering a gate with one character. Mechanical, high-volume, and checked by
-; something other than itself.
-;
-; ── the lever, in the other direction ─────────────────────────────────────
-;
-; If a round finishes fast enough that the lenses are worth reasoning over, move
-; `money-cheap` to deepseek. That is six more reasoning calls, a tenth becomes
-; three tenths by call, and the round grows by roughly half an hour at the rates
-; above. It is one line. Measure a round first — `ollama ps` and the `note` Kaos
-; prints when a model is displaced from the GPU are what tell you where the time
-; actually went.
+; Every role is deliberately the same pinned model and endpoint. The names
+; remain because they describe the responsibility of a call — mechanical work,
+; broad generation, review, or an unmeasured judgement — and keep the program's
+; orchestration legible. They are not a model ladder anymore. A single model
+; avoids weight eviction, inconsistent provider behavior, and hidden fallback.
 ;
 ; ── routing is lexical, which is a trap worth naming ──────────────────────
 ;
 ; `(/ model E)` reaches EVERY model call inside E, not only the outermost one.
-; Wrapping a fan-out therefore buys the expensive model per branch: the mediation
-; in money/ideas is one call, but the six proposals beneath it are six. A nested
-; role wins for its own subtree, so those branches are demoted back to
-; money-cheap explicitly. Six cheap proposals and one expensive choice is the
-; shape that was wanted; without the nesting it is seven expensive calls.
+; Wrapping a fan-out routes every branch. A nested role still wins for its own
+; subtree. Today all roles resolve to the same qwen model, but preserving these
+; boundaries keeps the intent explicit and prevents future routing surprises.
 (
-  (~ money-expert (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
+  (~ money-expert (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
   (~ money-cheap (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
   (~ money-dumb (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
 
@@ -95,10 +24,8 @@
   ; Not a fallback and not a default: if a call can be answered a rung down, it
   ; is answered a rung down. See the rule above before adding a fourth site.
   ;
-  ; Nothing here is billed, so the name is about TIME: this rung reasons before
-  ; it answers, a round makes dozens of calls, and the three sites below are the
-  ; ones where being wrong costs more than the waiting does.
-  (~ money-expensive (work) '(/ ollama:deepseek-r1:32b\192.168.10.198:11434 ,work))
+  ; The name marks high-consequence judgement, not a different provider.
+  (~ money-expensive (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
 
   ; The ticket universe is a research decision, not user configuration. Its
   ; implementation may change without changing the coordinator's intake.
