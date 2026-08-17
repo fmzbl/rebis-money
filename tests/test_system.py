@@ -302,14 +302,15 @@ class RebisTest(unittest.TestCase):
                 self.assertIn("(# money/metabolism)", source,
                               "a role symbol needs the module that binds it")
 
-    def test_preflight_refuses_when_the_metered_route_has_no_binary(self):
-        """A route with no binary behind it does not fail loudly — it declines,
-        and a declined value here is contagious and uncatchable, so the failure
-        would land mid-round at the rewrite rather than at the start."""
+    def test_preflight_checks_the_binaries_the_current_route_needs(self):
+        """Preflight must track the current local route rather than retaining
+        a stale requirement for a provider CLI the program no longer uses."""
         bootstrap = rebis_code_only(ROOT / "modules/money/bootstrap.rebis")
         preflight = bootstrap[bootstrap.index("(~ money-preflight"):]
         preflight = preflight[:preflight.index("\n  (~ ")]
-        self.assertIn("command -v claude", preflight)
+        self.assertIn("command -v rebis", preflight)
+        self.assertIn("command -v node", preflight)
+        self.assertNotIn("command -v claude", preflight)
         self.assertIn("BROKEN", preflight)
 
     def test_the_entry_point_is_rebis_and_imports_the_cycle(self):
@@ -328,9 +329,10 @@ class RebisTest(unittest.TestCase):
         self.assertEqual(list(ROOT.glob("*.sh")), [], "no shell entry point")
         bootstrap = rebis_code_only(ROOT / "modules/money/bootstrap.rebis")
         self.assertIn("money-preflight", bootstrap)
-        # The precondition that stops a self-rewriting system destroying work.
+        # The checkpoint that lets a self-rewriting system recover safely.
         self.assertIn("git status --porcelain", bootstrap)
-        self.assertIn("REFUSED", bootstrap)
+        self.assertIn("git commit", bootstrap)
+        self.assertIn("Do NOT refuse", bootstrap)
 
     def test_a_ratio_literal_is_written_as_a_ratio(self):
         """`(1 ([reciprocal] 10))` parses as a CALL to a macro named `1`, so
@@ -482,15 +484,18 @@ class SafetyTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("paper", result.stderr)
 
-    def test_a_dirty_tree_is_refused_before_anything_can_revert_over_it(self):
+    def test_a_dirty_tree_is_checkpointed_before_anything_can_revert_over_it(self):
         """`money/rewrite` undoes a bad rewrite with `git checkout -- .`, which on
         a tree with uncommitted work in it destroys that work. It cannot tell a
-        change it made from a change a person made, so the precondition is that
-        there is nothing of anyone else's to lose."""
+        change it made from a change a person made, so preflight checkpoints
+        all existing work before the autonomous rewrite begins."""
         rewrite = rebis_code_only(ROOT / "modules/money/rewrite.rebis")
         self.assertIn("git checkout -- .", rewrite, "the hazard this guards")
         preflight = rebis_code_only(ROOT / "modules/money/bootstrap.rebis")
-        self.assertIn("uncommitted changes", preflight)
+        self.assertIn("git status --porcelain", preflight)
+        self.assertIn("git add -A", preflight)
+        self.assertIn("checkpoint: uncommitted", preflight)
+        self.assertIn("work found at preflight", preflight)
         entry = rebis_code_only(ROOT / "main.rebis")
         self.assertIn("(money-preflight)", entry, "preflight must gate the run")
         self.assertIn("(money-may-start ready)", entry)
