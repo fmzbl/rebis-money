@@ -267,6 +267,15 @@
   ; The receipt is not remembered — the champion is on disk and the ledger line is
   ; on disk, and neither needs a sentence about it in the record.
   ;
+  ; `(: medium …)`, which is a step up from the run's `low` floor and a long
+  ; way short of the four `money-expensive` sites. Adoption does not DECIDE
+  ; anything — the numeric gates above already did, for free — so it is not a
+  ; judgement worth the whole budget. But it is not quite mechanical either: it
+  ; writes four things correctly under a stated trap, and a champion file
+  ; written in the retired `fast`/`slow` shape silently swaps the evaluator and
+  ; throws the bar away. Enough deliberation to read its own instruction, not
+  ; enough to reason about a decision already made.
+  ;
   ; `<->`, because this is the act the system is asked to account for. The
   ; champion file is the bar every later round must beat, so "why is this the
   ; incumbent" is a question asked weeks after the run that answered it — and
@@ -275,6 +284,7 @@
   ; the record rather than in it, so it costs no later prompt anything.
   (~ c-adopt (spec scored fold)
     '(std-performed
+       (: medium
        (<-> (m-do ($ "This candidate beat the incumbent on a held-out window it had "
                 "never been measured on.\n\n"
                 "1. Write its parameters to state/strategy.json as a JSON object "
@@ -297,7 +307,7 @@
                 "`python3 bin/knowledge.py accept-latest SYMBOL` so durable "
                 "knowledge distinguishes promoted evidence from rejected trials.\n\n"
                 "Change nothing else. This authorises no trading.\n\n"
-                "Specification:\n" ,spec)))))
+                "Specification:\n" ,spec))))))
 
   ; (c-what-to-change spec) — the file this round should rewrite.
   ;

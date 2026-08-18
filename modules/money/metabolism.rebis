@@ -14,23 +14,57 @@
 ; Wrapping a fan-out routes every branch. A nested role still wins for its own
 ; subtree. Today all roles resolve to the same qwen model, but preserving these
 ; boundaries keeps the intent explicit and prevents future routing surprises.
+;
+; ── and effort is the other half of what a role means ─────────────────────
+;
+; Every role below resolves to the same model, which left the names carrying
+; intent and nothing else. `(: level E)` is the second lexical allocation and
+; it is the one that still bites on a single model: a reasoning model shares
+; ONE budget between deliberating and answering, so what a call costs is mostly
+; what it was allowed to think, not which weights answered it.
+;
+; So each role now states its rung, and the rung is the honest reading of the
+; name. Mechanical work deliberates least; broad generation is breadth rather
+; than depth; review is worth thinking about; a high-consequence judgement gets
+; everything the model has. Scoping is identical to routing's — inner wins,
+; closing restores — so the same nesting that gives six proposals a cheap model
+; and their mediator an expensive one now gives them a cheap rung and it the
+; expensive one, in the same form and for the same reason.
+;
+; What none of this changes is how many calls happen. A rung is not a firing.
 (
-  (~ money-expert (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
-  (~ money-cheap (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
-  (~ money-dumb (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
+  ; Review, and unmeasured judgement: worth thinking about, and not the thing
+  ; a whole round turns on.
+  (~ money-expert (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 (: high ,work)))
+
+  ; Broad generation. The fix for six proposals that are all momentum is the
+  ; disagreeing angles, not a longer think at each one — see `money/ideas`,
+  ; which is the only caller and says so at length.
+  (~ money-cheap (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 (: low ,work)))
+
+  ; Mechanical work: run this command, report what it printed. There is nothing
+  ; here to deliberate about, and deliberation before a shell invocation is
+  ; budget the report then does not have.
+  (~ money-dumb (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 (: low ,work)))
 
   ; (money-expensive work) — the top of the ladder.
   ;
   ; Not a fallback and not a default: if a call can be answered a rung down, it
   ; is answered a rung down. See the rule above before adding a fourth site.
   ;
-  ; The name marks high-consequence judgement, not a different provider.
-  (~ money-expensive (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 ,work))
+  ; The name marks high-consequence judgement, not a different provider — and
+  ; now it buys something a name alone did not. There are four sites, each one
+  ; a decision no later step corrects: which proposal is measured, which file is
+  ; rewritten, what that rewrite says, and which candidate becomes the bar.
+  (~ money-expensive (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 (: max ,work)))
 
   ; The ticket universe is a research decision, not user configuration. Its
   ; implementation may change without changing the coordinator's intake.
+  ; `money-dumb`, not `money-expert`: this refreshes a ticket list and writes a
+  ; config file. It reads as a research decision because of what it is FOR, but
+  ; the call itself runs a script and reports a count.
   (~ money-market-universe (target)
-    '(money-expert
+    '(money-dumb
        ($ "Run `python3 bin/knowledge.py sync-markets` to refresh the complete "
           "active Hyperliquid perpetual universe. Treat every active ticket as "
           "eligible paper-research territory; do not freeze a hand-picked list. "

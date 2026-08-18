@@ -46,7 +46,27 @@
 ; The outer framing is authoritative: Rebis Money uses qwen3.8:27b for every
 ; prompt even when the launching shell or frontend selected another ambient
 ; model. Role framings inside money/metabolism repeat this same route.
+;
+; ── and the run deliberates as little as it can get away with ─────────────
+;
+; `(: low …)` is the floor, not the level. Almost every call this program makes
+; is a tool agent being told to run a command and report what it printed, and
+; a reasoning model shares ONE budget between deliberating and answering — so
+; deliberation before a shell invocation is budget the report then does not
+; have. Roughly thirty calls a round are that.
+;
+; The four that are not say so, in `money/metabolism`, and an inner rung wins:
+; which proposal gets measured, which file gets rewritten, what that rewrite
+; says, and which candidate becomes the bar the next round must beat. Those are
+; the decisions no later step corrects, and they get `max`.
+;
+; Stating it here rather than passing `--think` is the point. A flag applies to
+; every call in a run equally, so the only way to buy deliberation for the four
+; was to buy it for all thirty — and the only way to stop paying for the thirty
+; was to take it away from the four. A rung is lexical, so the source says where
+; the thinking goes and a reader can cost it from the page.
 (/ ollama:qwen3.8:27b\192.168.10.198:11434
+ (: low
  (
   (# money/cycle)
 
@@ -96,4 +116,4 @@
                  " Append that, with a UTC timestamp, to logs/blocked.log and "
                  "stop. Do not backtest, rewrite, fetch data, or change any "
                  "file other than that log."))))
-))
+)))

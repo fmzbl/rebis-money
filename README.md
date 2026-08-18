@@ -26,6 +26,15 @@ score while `cycle.rebis` sat unimported, describing a discipline that said the
 holdout must never be optimised against. Selecting on the holdout is how a search
 produces a +91% "validated" return from three trades of noise.
 
+**Deliberation is allocated in the source, not by a flag.** Every role in
+`modules/money/metabolism.rebis` states how hard its calls think, and
+`main.rebis` sets a `low` floor over everything else. Four judgements a round
+get `max`; the ~30 tool-agent invocations that surround them get the floor. On a
+single reasoning model, which is what this system runs on, that allocation *is*
+the bill — one budget is split between thinking and answering, so what a call
+costs is mostly what it was allowed to deliberate. See [Model roles, and how hard
+each one thinks](#model-roles-and-how-hard-each-one-thinks).
+
 **Measurements cross into Rebis as files, not as sentences.** `--emit DIR`
 writes one exact ratio per metric and the cycle obtains it with `(&: …)`. No
 model is ever asked to restate a number that decides something. The ratio form
@@ -155,24 +164,51 @@ read; every candidate is scored against that exact local file, never a fresh
 download. [Hyperliquid Info
 endpoint](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint)
 
-## Model roles
+## Model roles, and how hard each one thinks
 
 All model choices are centralized in
 `modules/money/metabolism.rebis`:
 
-| role | model | calls/round | purpose |
-|---|---|---|---|
-| dumb | `qwen3.8:27b` | — | bounded mechanical triage |
-| cheap | `qwen3.8:27b` | 6 | the idea lenses |
-| expert | `qwen3.8:27b` | — | risk and research review |
-| expensive | `qwen3.8:27b` | 3 | the judgements a backtest cannot check |
-| *ambient* (`settings.env`) | `qwen3.8:27b` | ~21 | tool agents, gates, arrows |
+| role | model | effort | calls/round | purpose |
+|---|---|---|---|---|
+| dumb | `qwen3.8:27b` | `low` | 1/run | mechanical triage; the market sync |
+| cheap | `qwen3.8:27b` | `low` | 6 | the idea lenses |
+| expert | `qwen3.8:27b` | `high` | 1 | sharpening a proposal into a specification |
+| expensive | `qwen3.8:27b` | `max` | 3 | the judgements a backtest cannot check |
+| *ambient* (`main.rebis`) | `qwen3.8:27b` | `low` | ~20 | tool agents, gates, arrows |
 
 Every route is pinned to `ollama:qwen3.8:27b` on the configured Ollama host.
 Role names remain because they describe what a call is responsible for and keep
 the orchestration readable; they do not select different models. This avoids
 weight eviction, provider drift, and a hidden fallback changing behavior midway
 through a round.
+
+**On one model, effort is what a call costs.** A reasoning model shares ONE
+budget between deliberating and answering, so once every role resolves to the
+same weights the only remaining lever is how much of that budget goes to
+thinking. `(: level E)` is that lever, and it scopes exactly as routing does:
+`main.rebis` sets a `low` floor over the whole program, each role states its own
+rung, and an inner rung wins for its own subtree.
+
+The floor is the point. Roughly thirty calls a round are a tool agent being told
+to run a command and report what it printed — preparing a candidate, running a
+backtest, committing, reverting, checking that the tree still parses. There is
+nothing in any of them to deliberate about, and deliberation before a shell
+invocation is budget the report then does not have. Two exceptions state
+themselves: `money-sharpen`, where being vague produces not a worse idea but a
+wrong measurement, and `c-adopt`, at `medium`, which decides nothing but must
+write four files correctly under a stated trap.
+
+This is why it lives in the source rather than in `--think`. A flag applies to a
+whole run equally, so the only way to buy deliberation for the four judgements
+was to buy it for all thirty, and the only way to stop paying for the thirty was
+to take it away from the four. A rung is lexical, so the page says where the
+thinking goes and a reader can cost it from the source.
+
+The 0/1 gates are a separate mechanism and were already right: `std/canon`'s
+`m-binary`, `m-number` and `m-worked` write `>-<`, which closes deliberation
+outright. No enclosing effort reopens it — the narrower statement wins, which is
+the whole reason it is written on the gate.
 
 ### When the top rung fires
 
@@ -200,7 +236,8 @@ candidate has already beaten the incumbent out of sample.
 
 Everything else stays local — the tool agents, the 0/1 readings, and the risk
 invariant that runs after every arrow. Those are the calls a round makes dozens
-of, and they are mechanical.
+of, they are mechanical, and they now say so: the `low` floor in `main.rebis`
+covers all of them, and the gates among them close deliberation entirely.
 
 **Routing is lexical, and that is a trap worth knowing.** `(/ model E)` reaches
 every model call inside `E`, not only the outermost one, so wrapping a fan-out
@@ -209,6 +246,12 @@ and the six proposals beneath it are six; a nested role wins for its own subtree
 so those branches are demoted back to `money-cheap` explicitly. Six cheap
 proposals and one expensive choice — without the nesting it is seven expensive
 calls.
+
+Effort is lexical in exactly the same way and springs exactly the same trap, so
+the same nesting fixes both at once: `money-expensive` around the mediation buys
+one `max` call, and the `money-cheap` on each branch buys six `low` ones. Undo
+the nesting and it is seven at `max` — and on a single model that is the entire
+bill, not a rounding error on it.
 
 ## How a candidate is judged
 

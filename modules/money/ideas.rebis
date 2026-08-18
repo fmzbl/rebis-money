@@ -109,15 +109,24 @@
   ; A separate step from generation, because these are different skills and a
   ; single prompt asked to do both does the first well and the second vaguely.
   ; The output of this is what gets written into code.
+  ;
+  ; `money-expert`, which is the rung between the run's mechanical floor and the
+  ; four decisions a round turns on. Proposing was breadth and got `low`; this
+  ; is the one step where being vague is not a worse idea but a WRONG
+  ; measurement — an underspecified threshold becomes the coder's guess, the
+  ; backtest measures the guess, and the number that comes back is about
+  ; something nobody proposed. The prompt already says exactly that; the rung is
+  ; what pays for it.
   (~ money-sharpen (idea)
-    '(-> ,idea
+    '(money-expert
+      (-> ,idea
          ($ "Turn the strategy above into an exact specification. Every "
             "threshold gets a number and a unit. Every 'recent' gets a bar "
             "count. State the position sizing rule, the stop, and the maximum "
             "holding period. If any part cannot be made exact, say which part "
             "and stop — an underspecified strategy must not be implemented, "
             "because what gets coded will be the coder's guess and the "
-            "backtest will measure the guess.")))
+            "backtest will measure the guess."))))
 
   ; (money-novel idea) — is this actually new here?
   ;
