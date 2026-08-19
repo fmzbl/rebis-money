@@ -141,11 +141,36 @@
   ; underneath its verdict, and a gate reading the whole report can be talked
   ; out of a `READY` by the sentence below it describing the thing that is no
   ; longer wrong.
+  ;
+  ; `m-port`'s presence check, inlined directly on `report` rather than
+  ; routed through a helper macro. This is the single prompt every restart
+  ; of this system fires first, and `report` is an unguarded `m-do` answer
+  ; that can decline like any other. A declined `report` composed straight
+  ; into "Does the FIRST line above say READY?" used to fire that question
+  ; anyway with nothing above to read, and the model had no clean digit to
+  ; give back: "binary gate must return 0 or 1, but returned no value", on
+  ; preflight, on a restart.
+  ;
+  ; A helper macro cannot do this rescue: `report` is already a declined
+  ; VALUE by the time it reaches here (`money-preflight` failed to answer),
+  ; and passing an already-declined value as another macro's ARGUMENT
+  ; poisons that whole call before the callee's own body — including its own
+  ; protective gate — ever runs. `m-port` only works because the fallible
+  ; step is inside its own body, firing on an argument (a path) that was
+  ; never itself declined. The one place a declined name is documented to
+  ; survive is composed straight into a `$`, so the presence check has to be
+  ; written here, on `report` directly, the same way `m-port` writes it on
+  ; `held` directly.
   (~ money-may-start (report)
-    '(m-binary ($ ,report
-                  "\n\nDoes the FIRST line above say READY, as opposed to "
-                  "BROKEN? Ignore every line after the first: those describe "
-                  "work already done, not a reason to stop.")))
+    '(% (>-< ($ "Between the markers below there is either some text or "
+                "nothing at all. Answer 1 if there is any text, or 0 if "
+                "the gap is empty. Reply with only the digit.\n\n"
+                ">>>" ,report "<<<"))
+        (m-binary ($ ,report
+                     "\n\nDoes the FIRST line above say READY, as opposed to "
+                     "BROKEN? Ignore every line after the first: those describe "
+                     "work already done, not a reason to stop."))
+        |0|))
 
   ; (money-heal) — make the repository runnable, or say why it is not.
   ;
@@ -186,10 +211,23 @@
   ; A repair that failed stops the run before the authority question. There is
   ; no partial credit here: a system that knows one of its own files is broken
   ; has no business forming an order from it.
+  ;
+  ; Same presence check as `money-may-start`, inlined for the same reason:
+  ; `repaired` is a bare `money-heal` answer, run on every restart right
+  ; after preflight, and a decline here fed straight into "does the line
+  ; above say intact or repaired" is the same ill-posed question with
+  ; nothing above it. `|0|` (not usable) routes into the BROKEN branch
+  ; `money-resume` already has, rather than ending the process on a gate
+  ; that had no digit to give back.
   (~ money-usable (repaired)
-    '(m-binary ($ ,repaired
-                  "\n\nDoes the line above say the system is intact or "
-                  "repaired, as opposed to broken?")))
+    '(% (>-< ($ "Between the markers below there is either some text or "
+                "nothing at all. Answer 1 if there is any text, or 0 if "
+                "the gap is empty. Reply with only the digit.\n\n"
+                ">>>" ,repaired "<<<"))
+        (m-binary ($ ,repaired
+                     "\n\nDoes the line above say the system is intact or "
+                     "repaired, as opposed to broken?"))
+        |0|))
 
   ; (money-resume phase repaired) — pick up where the last run stopped.
   ;

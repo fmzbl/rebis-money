@@ -143,7 +143,7 @@
   ; call sites in `c-verdict`, which choose values that route a missing score
   ; into the rejection path already written for a meaningless one.
   (~ c-measured (window metric absent)
-    '(std-obtained (&: ($ "state/score/" ,window "/" ,metric))))
+    '(m-port ($ "state/score/" ,window "/" ,metric) ,absent))
 
   ; (c-survives spec fold) — does this candidate survive a holdout it has never
   ; been measured on?
@@ -495,7 +495,7 @@
                 "Do not delete any existing dataset — the measurements already "
                 "taken refer to them. Do not change any code, and do not touch "
                 "state/strategy.json. Report only the path you froze.")))
-         (std-obtained (&: "state/renewed"))))
+         (m-port "state/renewed" |0|)))
 
   ; (c-baseline fold) — what the incumbent strategy scores on this fold.
   ;
@@ -525,6 +525,6 @@
                 "there is no champion yet the command says so and exits "
                 "non-zero, which is expected on a first run — report that "
                 "plainly and do not create one.")))
-         (std-obtained (&: "state/score/baseline/annualized_return"))))
+         (m-port "state/score/baseline/annualized_return" |0|)))
 
 )
