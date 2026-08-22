@@ -414,28 +414,35 @@
   ; sit INSIDE the boundary, or each round would open a space that closes before
   ; the next one starts and the plane would be the only thing carrying anything
   ; forward. Inside it, the tail call is trampolined, so the loop costs no frames.
+  ;
+  ; `money-maybe-report` opens it, ahead of the baseline measurement. Every
+  ; round, so the account it keeps in `logs/report.log` is never more than one
+  ; round late — and free almost every time it is asked, since the twelve-hour
+  ; gate it checks is two mechanical calls when a report is not yet due and
+  ; the whole round's worth of everything else when it is.
   (~ c-attempt (mandate fold)
-    '(= before (c-baseline ,fold)
-        (= after (c-round before ,fold)
-           (% (n-diminishing before after (c-threshold))
-              ; This sample has stopped paying. Get new bars rather than
-              ; searching these ones harder.
-              (-> (c-renew ($ "improvement fell below the threshold at fold " ,fold))
-                  (c-from-fold ,mandate |1|))
-              ; Still paying: advance to a window nothing has been selected
-              ; against — but compact first. Every round adds a `strategy …` line
-              ; through money-learned or money-correct, and the idea generator
-              ; reads that subject before proposing anything. Left alone it grows
-              ; without bound, so by the fifth round the generator is framed with
-              ; four rounds of superseded steps and the recall it needs is
-              ; competing with them.
-              ;
-              ; `std-compacted` is one firing that replaces the whole subject with
-              ; what is now known about it: conclusions and what would overturn
-              ; them, reasoning discarded. That last part is why it works — a
-              ; summary that keeps the steps has compacted nothing.
-              (-> (std-compacted strategy)
-                  (c-from-fold ,mandate |($ ,fold 1)|))))))
+    '(-> (money-maybe-report)
+         (= before (c-baseline ,fold)
+            (= after (c-round before ,fold)
+               (% (n-diminishing before after (c-threshold))
+                  ; This sample has stopped paying. Get new bars rather than
+                  ; searching these ones harder.
+                  (-> (c-renew ($ "improvement fell below the threshold at fold " ,fold))
+                      (c-from-fold ,mandate |1|))
+                  ; Still paying: advance to a window nothing has been selected
+                  ; against — but compact first. Every round adds a `strategy …` line
+                  ; through money-learned or money-correct, and the idea generator
+                  ; reads that subject before proposing anything. Left alone it grows
+                  ; without bound, so by the fifth round the generator is framed with
+                  ; four rounds of superseded steps and the recall it needs is
+                  ; competing with them.
+                  ;
+                  ; `std-compacted` is one firing that replaces the whole subject with
+                  ; what is now known about it: conclusions and what would overturn
+                  ; them, reasoning discarded. That last part is why it works — a
+                  ; summary that keeps the steps has compacted nothing.
+                  (-> (std-compacted strategy)
+                      (c-from-fold ,mandate |($ ,fold 1)|)))))))
 
   ; (c-renew why) — wait for bars nobody has seen, then freeze them.
   ;

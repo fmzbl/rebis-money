@@ -52,6 +52,7 @@
 ; crossed out is remembered — the finding, not the deliberation.
 (
   (# money/canon)
+  (# money/metabolism)
 
   ; (money-tried subject) — what this system already knows about a subject.
   ;
@@ -96,6 +97,77 @@
               "ISO timestamp and these fields: " ,entry
               ". Create the file if it does not exist. Report only the line "
               "you appended.")))
+
+  ; (money-maybe-report) — a human-readable account, roughly twice a day.
+  ;
+  ; `money-ledger` is one line of JSON per adopted champion — exact, and
+  ; useless to a person who has not been watching the run since it started.
+  ; This is the other half: two paragraphs of prose, written periodically,
+  ; answering the three questions anyone checking on an unattended system
+  ; actually has — what happened, what is happening, what happens next.
+  ;
+  ; Gated on wall-clock time rather than on rounds, because a round is not a
+  ; fixed unit of time: `c-renew` can hold one round open for hours waiting on
+  ; fresh bars, and a quiet sample can turn many rounds in minutes. Twelve
+  ; hours, not every round, so the account reads as a status update rather
+  ; than as noise with a timestamp on it.
+  ;
+  ; Two firings when a report is not yet due — read the clock, reduce the
+  ; reading to a digit — which is the whole cost of asking every round.
+  ; `money-write-report` below is the one that is not free, and it runs only
+  ; when the gate says so.
+  (~ money-maybe-report ()
+    '(% (m-binary (m-do ($ "Read state/last_report if it exists — a bare "
+                           "UNIX epoch integer, the time this last wrote a "
+                           "report. If it does not exist, that means one is "
+                           "due now. Otherwise run `date -u +%s` and answer "
+                           "whether at least 43200 seconds (twelve hours) "
+                           "have passed since state/last_report's value.")))
+        (money-write-report)
+        |1|))
+
+  ; (money-write-report) — write the account, and mark when it was written.
+  ;
+  ; `money-expert`: this is review, not a decision anything downstream reads.
+  ; Nothing in the loop branches on what this call says, which is exactly why
+  ; it may take its time composing it — the four `money-expensive` sites are
+  ; for judgements a bad answer would cost the run; this is not one of them.
+  ;
+  ; The material is read from disk fresh each time rather than carried in the
+  ; record. Partly because a status report is not a finding — see the test
+  ; that checks a checkpoint earns no dream, which this is closer kin to than
+  ; to `money-learned` — and partly because reading logs/progress.log and
+  ; logs/ledger.jsonl straight off disk makes a report accurate about a run
+  ; this process did not start, which a value threaded since boot never could
+  ; be after a restart.
+  (~ money-write-report ()
+    '(money-expert
+       (m-do ($ "Write this system's periodic account.\n\n"
+                 "Read logs/progress.log, logs/ledger.jsonl, logs/broken.log "
+                 "and logs/blocked.log for material — the last day or so "
+                 "of each is enough, not the whole history — and "
+                 "state/phase for where things stand right now.\n\n"
+                 "Compose exactly two paragraphs of plain prose. No "
+                 "headings, no bullet points.\n\n"
+                 "The first paragraph: a general status of what happened in "
+                 "roughly the last twelve hours — rounds run, "
+                 "candidates tried, whether anything beat the incumbent and "
+                 "by how much, and any failures, halts, or reverted "
+                 "rewrites recorded in that time.\n\n"
+                 "The second paragraph: what is happening right now — "
+                 "the current phase and fold — and what will happen "
+                 "next: this loop keeps searching until improvement stalls "
+                 "or the sample is spent, at which point it waits for fresh "
+                 "bars and starts over, and it never stops on its own.\n\n"
+                 "Append a UTC timestamp on its own line, then the two "
+                 "paragraphs, to logs/report.log. Create the file if it "
+                 "does not exist. Do not remove or alter anything already "
+                 "in it.\n\n"
+                 "Then write the current UNIX epoch (`date -u +%s`), bare "
+                 "and nothing else, to state/last_report, replacing "
+                 "whatever value is there.\n\n"
+                 "This authorises no trading and changes no code. Report "
+                 "only the timestamp you wrote to state/last_report."))))
 
   ; (money-what-failed) — the shape of this system's mistakes, not a list.
   ;
