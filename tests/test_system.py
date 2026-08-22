@@ -240,22 +240,42 @@ class RebisTest(unittest.TestCase):
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_only_metabolism_selects_models(self):
-        selectors = []
-        for source in REBIS_FILES:
-            for line in source.read_text().splitlines():
-                if "(/ " in line and ("claude:" in line or "ollama:" in line):
-                    selectors.append(source.relative_to(ROOT).as_posix())
-        self.assertEqual(selectors, ["main.rebis"] + ["modules/money/metabolism.rebis"] * 4)
+    def test_no_source_names_a_model(self):
+        """This program runs on whatever model the host is set to.
 
-    def test_every_route_is_qwen_3_8_27b(self):
-        routed = "\n".join(rebis_code_only(source) for source in REBIS_FILES)
-        routes = [line.strip() for line in routed.splitlines() if "(/ ollama:" in line]
-        self.assertEqual(len(routes), 5)
-        self.assertTrue(all("ollama:qwen3.8:27b\\192.168.10.198:11434" in route
-                            for route in routes), routes)
-        self.assertNotIn("deepseek", routed.lower())
-        self.assertIn("(/ ollama:qwen3.8:27b", rebis_code_only(ROOT / "main.rebis"))
+        It used to pin `ollama:qwen3.8:27b` in three places — here, an outer
+        route in `main.rebis`, and once per role in `money/metabolism` — each
+        naming one host by IP. Three pins meant choosing a model for a machine
+        changed nothing, since the innermost route wins, and the program could
+        only run on the network it was written on.
+        """
+        named = []
+        for source in REBIS_FILES:
+            for number, line in enumerate(rebis_code_only(source).splitlines(), 1):
+                if "(/ " in line:
+                    named.append(f"{source.relative_to(ROOT).as_posix()}:{number} {line.strip()}")
+        self.assertEqual(named, [], "a route pins a model this host may not have")
+
+    def test_the_settings_name_no_model_either(self):
+        """A pin in `settings.env` would beat the host's own configuration, so
+        unpinning the sources and leaving it here would change nothing."""
+        settings = (ROOT / "settings.env").read_text()
+        assignments = [line for line in settings.splitlines()
+                       if line.strip().startswith("KAOS_MODEL")]
+        self.assertEqual(assignments, [], "settings.env still pins a model")
+
+    def test_the_roles_still_say_how_hard_to_think(self):
+        """What the roles were FOR survives, because it was never the provider.
+
+        Dropping the routes must not quietly drop the rungs with them: the four
+        names are the only statement in this program of where its deliberation
+        goes, and a rung is lexical — true on any host, readable from the page.
+        """
+        metabolism = rebis_code_only(ROOT / "modules/money/metabolism.rebis")
+        for role, rung in [("money-expert", "high"), ("money-cheap", "low"),
+                           ("money-dumb", "low"), ("money-expensive", "max")]:
+            self.assertIn(f"(~ {role} (work) '(: {rung} ,work))", metabolism)
+        self.assertIn("(: low", rebis_code_only(ROOT / "main.rebis"))
 
     def test_the_expensive_model_reaches_only_the_unmeasured_decisions(self):
         """`money-expensive` marks the judgements a backtest cannot

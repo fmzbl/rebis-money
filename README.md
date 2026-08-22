@@ -166,27 +166,37 @@ endpoint](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/inf
 
 ## Model roles, and how hard each one thinks
 
-All model choices are centralized in
-`modules/money/metabolism.rebis`:
+**This program names no model.** Every call lands on whatever the host is
+configured to use — `KAOS_MODEL` in the shell, in `/config`, or in the
+frontend's picker. The roles in `modules/money/metabolism.rebis` say how hard a
+call thinks, which is the part that was always theirs:
 
-| role | model | effort | calls/round | purpose |
-|---|---|---|---|---|
-| dumb | `qwen3.8:27b` | `low` | 1/run | mechanical triage; the market sync |
-| cheap | `qwen3.8:27b` | `low` | 6 | the idea lenses |
-| expert | `qwen3.8:27b` | `high` | 1 | sharpening a proposal into a specification |
-| expensive | `qwen3.8:27b` | `max` | 3 | the judgements a backtest cannot check |
-| *ambient* (`main.rebis`) | `qwen3.8:27b` | `low` | ~20 | tool agents, gates, arrows |
+| role | effort | calls/round | purpose |
+|---|---|---|---|
+| dumb | `low` | 1/run | mechanical triage; the market sync |
+| cheap | `low` | 6 | the idea lenses |
+| expert | `high` | 1 | sharpening a proposal into a specification |
+| expensive | `max` | 3 | the judgements a backtest cannot check |
+| *ambient* (`main.rebis`) | `low` | ~20 | tool agents, gates, arrows |
 
-Every route is pinned to `ollama:qwen3.8:27b` on the configured Ollama host.
-Role names remain because they describe what a call is responsible for and keep
-the orchestration readable; they do not select different models. This avoids
-weight eviction, provider drift, and a hidden fallback changing behavior midway
-through a round.
+It used to pin `ollama:qwen3.8:27b` in three places — `settings.env`, an outer
+route in `main.rebis`, and once per role here — each naming one Ollama host by
+IP. Three pins meant that choosing a model for a machine changed nothing at all,
+because the innermost route wins and every one of them named the same box: a
+program that could only run on the network it was written on. The reasons for
+pinning were real — weight eviction, provider drift, a hidden fallback changing
+behaviour midway through a round — and they are reasons to pin the HOST's model
+deliberately, which is a decision that belongs where the host is configured
+rather than in a program's source.
+
+Role names stay because they describe what a call is responsible for and keep
+the orchestration readable. They never selected different models; now they say
+so.
 
 **On one model, effort is what a call costs.** A reasoning model shares ONE
-budget between deliberating and answering, so once every role resolves to the
-same weights the only remaining lever is how much of that budget goes to
-thinking. `(: level E)` is that lever, and it scopes exactly as routing does:
+budget between deliberating and answering, so where every role resolves to the
+same weights — which is what an unpinned program on one host gives you — the
+only remaining lever is how much of that budget goes to thinking. `(: level E)` is that lever, and it scopes exactly as routing does:
 `main.rebis` sets a `low` floor over the whole program, each role states its own
 rung, and an inner rung wins for its own subtree.
 

@@ -43,9 +43,15 @@
 ; checkout that is not beside this repository. Those want a person, and the
 ; supervisor's five-short-runs rule is how a person is eventually told.
 ;
-; The outer framing is authoritative: Rebis Money uses qwen3.8:27b for every
-; prompt even when the launching shell or frontend selected another ambient
-; model. Role framings inside money/metabolism repeat this same route.
+; No model is named here, or anywhere in this program. Every prompt lands on
+; whatever the host is set to — the shell, `/config`, or the frontend's picker.
+;
+; It used to name one, and so did each of the four roles in money/metabolism,
+; and so did settings.env: three pins on one Ollama box by IP. Because the
+; innermost route wins, choosing a model for a machine changed nothing at all,
+; and the program ran only on the network it was written on. What the roles are
+; FOR was never the provider — it is how hard a call thinks, which is lexical
+; and true on any host.
 ;
 ; ── and the run deliberates as little as it can get away with ─────────────
 ;
@@ -65,8 +71,7 @@
 ; was to buy it for all thirty — and the only way to stop paying for the thirty
 ; was to take it away from the four. A rung is lexical, so the source says where
 ; the thinking goes and a reader can cost it from the page.
-(/ ollama:qwen3.8:27b\192.168.10.198:11434
- (: low
+(: low
  (
   (# money/cycle)
 
@@ -116,4 +121,4 @@
                  " Append that, with a UTC timestamp, to logs/blocked.log and "
                  "stop. Do not backtest, rewrite, fetch data, or change any "
                  "file other than that log."))))
-)))
+))

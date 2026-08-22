@@ -8,16 +8,23 @@
 ; orchestration legible. They are not a model ladder anymore. A single model
 ; avoids weight eviction, inconsistent provider behavior, and hidden fallback.
 ;
-; ── routing is lexical, which is a trap worth naming ──────────────────────
+; ── no role names a model, and that is the point ──────────────────────────
 ;
-; `(/ model E)` reaches EVERY model call inside E, not only the outermost one.
-; Wrapping a fan-out routes every branch. A nested role still wins for its own
-; subtree. Today all roles resolve to the same qwen model, but preserving these
-; boundaries keeps the intent explicit and prevents future routing surprises.
+; Each of these four used to carry `(/ ollama:… )` naming one box by IP, as did
+; an outer route in main.rebis and a line in settings.env. Routing is lexical
+; and the innermost wins, so three pins on the same model meant that choosing a
+; model for a machine changed nothing — a program that ran only on the network
+; it was written on.
+;
+; What a role means survives unchanged, because it was never the provider. The
+; scoping rule is worth keeping in mind for the same reason it always was:
+; `(/ model E)` and `(: rung E)` both reach EVERY call inside E, not only the
+; outermost, so wrapping a fan-out reaches every branch and a nested one still
+; wins for its own subtree.
 ;
 ; ── and effort is the other half of what a role means ─────────────────────
 ;
-; Every role below resolves to the same model, which left the names carrying
+; Every role below resolves to whatever the host runs, which left the names carrying
 ; intent and nothing else. `(: level E)` is the second lexical allocation and
 ; it is the one that still bites on a single model: a reasoning model shares
 ; ONE budget between deliberating and answering, so what a call costs is mostly
@@ -35,17 +42,17 @@
 (
   ; Review, and unmeasured judgement: worth thinking about, and not the thing
   ; a whole round turns on.
-  (~ money-expert (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 (: high ,work)))
+  (~ money-expert (work) '(: high ,work))
 
   ; Broad generation. The fix for six proposals that are all momentum is the
   ; disagreeing angles, not a longer think at each one — see `money/ideas`,
   ; which is the only caller and says so at length.
-  (~ money-cheap (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 (: low ,work)))
+  (~ money-cheap (work) '(: low ,work))
 
   ; Mechanical work: run this command, report what it printed. There is nothing
   ; here to deliberate about, and deliberation before a shell invocation is
   ; budget the report then does not have.
-  (~ money-dumb (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 (: low ,work)))
+  (~ money-dumb (work) '(: low ,work))
 
   ; (money-expensive work) — the top of the ladder.
   ;
@@ -56,7 +63,7 @@
   ; now it buys something a name alone did not. There are four sites, each one
   ; a decision no later step corrects: which proposal is measured, which file is
   ; rewritten, what that rewrite says, and which candidate becomes the bar.
-  (~ money-expensive (work) '(/ ollama:qwen3.8:27b\192.168.10.198:11434 (: max ,work)))
+  (~ money-expensive (work) '(: max ,work))
 
   ; The ticket universe is a research decision, not user configuration. Its
   ; implementation may change without changing the coordinator's intake.
