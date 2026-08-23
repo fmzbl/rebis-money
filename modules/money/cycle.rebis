@@ -420,29 +420,63 @@
   ; round late — and free almost every time it is asked, since the twelve-hour
   ; gate it checks is two mechanical calls when a report is not yet due and
   ; the whole round's worth of everything else when it is.
+  ;
+  ; ── every money/* module is named again here, and that is what makes an
+  ; edit reach a running process ─────────────────────────────────────────
+  ;
+  ; `main.rebis` names `(# money/cycle)` once, before this loop starts, and a
+  ; module a running program has already imported stays exactly what it was
+  ; when it was imported — nothing revisits that line again on its own.
+  ; Naming every module here, at the one point this loop returns to every
+  ; round, is what gives an edit somewhere to land on: each import is checked
+  ; against the file's own modification time, and only a module whose time
+  ; moved is read and recompiled — the others answer from the same cache entry
+  ; they already had, so a quiet round costs the handful of file stats this
+  ; costs and nothing more.
+  ;
+  ; Naming `money/cycle` itself matters beyond naming this function's own
+  ; module: `money/cycle`'s cache entry is keyed to `money/cycle.rebis`'s own
+  ; time, not to any file it imports, so editing `money/risk.rebis` alone
+  ; would never be seen through a stale `(# money/cycle)` — it is seen through
+  ; being named here, on its own, directly.
+  ;
+  ; A group hoists every import among its immediate children in one pass
+  ; before anything below them runs — see the test this behaviour is pinned
+  ; by in `rebis`'s own suite — so writing nine imports here costs nothing a
+  ; single one would not: one pass, one check per name, before the round
+  ; below ever asks what any of them currently mean.
   (~ c-attempt (mandate fold)
-    '(-> (money-maybe-report)
-         (= before (c-baseline ,fold)
-            (= after (c-round before ,fold)
-               (% (n-diminishing before after (c-threshold))
-                  ; This sample has stopped paying. Get new bars rather than
-                  ; searching these ones harder.
-                  (-> (c-renew ($ "improvement fell below the threshold at fold " ,fold))
-                      (c-from-fold ,mandate |1|))
-                  ; Still paying: advance to a window nothing has been selected
-                  ; against — but compact first. Every round adds a `strategy …` line
-                  ; through money-learned or money-correct, and the idea generator
-                  ; reads that subject before proposing anything. Left alone it grows
-                  ; without bound, so by the fifth round the generator is framed with
-                  ; four rounds of superseded steps and the recall it needs is
-                  ; competing with them.
-                  ;
-                  ; `std-compacted` is one firing that replaces the whole subject with
-                  ; what is now known about it: conclusions and what would overturn
-                  ; them, reasoning discarded. That last part is why it works — a
-                  ; summary that keeps the steps has compacted nothing.
-                  (-> (std-compacted strategy)
-                      (c-from-fold ,mandate |($ ,fold 1)|)))))))
+    '((# money/canon)
+      (# money/metrics)
+      (# money/memory)
+      (# money/metabolism)
+      (# money/ideas)
+      (# money/risk)
+      (# money/rewrite)
+      (# money/bootstrap)
+      (# money/cycle)
+      (-> (money-maybe-report)
+          (= before (c-baseline ,fold)
+             (= after (c-round before ,fold)
+                (% (n-diminishing before after (c-threshold))
+                   ; This sample has stopped paying. Get new bars rather than
+                   ; searching these ones harder.
+                   (-> (c-renew ($ "improvement fell below the threshold at fold " ,fold))
+                       (c-from-fold ,mandate |1|))
+                   ; Still paying: advance to a window nothing has been selected
+                   ; against — but compact first. Every round adds a `strategy …` line
+                   ; through money-learned or money-correct, and the idea generator
+                   ; reads that subject before proposing anything. Left alone it grows
+                   ; without bound, so by the fifth round the generator is framed with
+                   ; four rounds of superseded steps and the recall it needs is
+                   ; competing with them.
+                   ;
+                   ; `std-compacted` is one firing that replaces the whole subject with
+                   ; what is now known about it: conclusions and what would overturn
+                   ; them, reasoning discarded. That last part is why it works — a
+                   ; summary that keeps the steps has compacted nothing.
+                   (-> (std-compacted strategy)
+                       (c-from-fold ,mandate |($ ,fold 1)|))))))))
 
   ; (c-renew why) — wait for bars nobody has seen, then freeze them.
   ;
