@@ -300,7 +300,7 @@
                 "state/strategy_engine.py. Otherwise delete any stale "
                 "state/strategy_engine.py. The engine is part of the champion.\n"
                 "3. Append one line of compact JSON to logs/ledger.jsonl with a "
-                "UTC timestamp, the held-out annualised return " ,scored
+                "UTC timestamp from `date -u`, the held-out annualised return " ,scored
                 " as a ratio of the form n/10000, the fold " ,fold
                 ", and the dataset hash from state/score/test/, if present.\n\n"
                 "4. For every symbol in state/candidate.json, run "

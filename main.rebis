@@ -118,7 +118,7 @@
         ; Preflight refused. Record it where a person looks and stop; do not
         ; repair, fetch, or reason about a machine that said it was not ready.
         (m-do ($ "Refused" ready
-                 " Append that, with a UTC timestamp, to logs/blocked.log and "
-                 "stop. Do not backtest, rewrite, fetch data, or change any "
-                 "file other than that log."))))
+                 " Append that, with a UTC timestamp from `date -u`, to "
+                 "logs/blocked.log and stop. Do not backtest, rewrite, fetch "
+                 "data, or change any file other than that log."))))
 ))

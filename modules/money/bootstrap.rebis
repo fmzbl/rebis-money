@@ -248,8 +248,9 @@
            "fresh start — no previous phase to resume")
         (m-do ($ "This system reports itself BROKEN and cannot repair itself: "
                  ,repaired
-                 " Write that to logs/broken.log with a timestamp and stop. "
-                 "Do not attempt to trade, backtest, or rewrite anything."))))
+                 " Write that to logs/broken.log with a timestamp from "
+                 "`date -u` and stop. Do not attempt to trade, backtest, or "
+                 "rewrite anything."))))
 
   ; (money-checkpoint phase note) — record where we are, before going on.
   ;
@@ -268,7 +269,7 @@
   (~ money-checkpoint (phase note)
     '(m-do ($ "Write exactly this word to state/phase, replacing whatever is "
               "there: " ,phase
-              ". Then append one timestamped line to logs/progress.log "
-              "recording: " ,note
+              ". Then append one line, timestamped with `date -u`, to "
+              "logs/progress.log recording: " ,note
               ". Report only the word you wrote.")))
 )

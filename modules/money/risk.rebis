@@ -167,8 +167,8 @@
   ; should stop rewriting itself.
   (~ r-halt (reason)
     '(m-do ($ "The risk invariant failed: " ,reason
-              "\nWrite a timestamped line to logs/halt.log recording this. "
-              "Then, if and only if state/mandate says LIVE, run "
+              "\nWrite a line, timestamped with `date -u`, to logs/halt.log "
+              "recording this. Then, if and only if state/mandate says LIVE, run "
               "`python3 bin/execute.py --flatten` to close open positions. "
               "Do not open anything. Do not modify any strategy file. "
               "Report what you did in one line.")))

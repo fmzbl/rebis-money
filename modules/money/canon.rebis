@@ -124,6 +124,21 @@
         "sentence saying what blocked you. A stated failure is usable; an "
         "absent answer is not."))
 
+  ; ── timestamps are read, not guessed ──────────────────────────────────────
+  ;
+  ; Every `m-do` below that writes a log line names a timestamp, and every one
+  ; of them says `date -u` explicitly rather than leaving "with a timestamp"
+  ; unqualified. A model does not reliably know what day it is — it knows
+  ; roughly when its training stopped, and a model whose weights are months old
+  ; asked to stamp a log "now" will write a date that is wrong by however long
+  ; that gap is, confidently and without anything downstream able to tell.
+  ; That is the same failure `m-number` and `m-port` exist to close for a
+  ; quantity: a fact about the world must cross in from the world, not be
+  ; retyped by whatever the model happens to believe. The agent already has a
+  ; shell for exactly this reason.
+
+
+
   ; (m-worked answer) — did that step produce something usable? 0 or 1.
   ;
   ; Free: the numeric plane fires nothing. It reads the sentinel `m-do`

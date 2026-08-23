@@ -94,7 +94,7 @@
   ; reads to decide whether any of this is working.
   (~ money-ledger (entry)
     '(m-do ($ "Append one line to logs/ledger.jsonl as compact JSON with an "
-              "ISO timestamp and these fields: " ,entry
+              "ISO timestamp from `date -u` and these fields: " ,entry
               ". Create the file if it does not exist. Report only the line "
               "you appended.")))
 
@@ -159,8 +159,8 @@
                  "next: this loop keeps searching until improvement stalls "
                  "or the sample is spent, at which point it waits for fresh "
                  "bars and starts over, and it never stops on its own.\n\n"
-                 "Append a UTC timestamp on its own line, then the two "
-                 "paragraphs, to logs/report.log. Create the file if it "
+                 "Append a UTC timestamp from `date -u`, on its own line, "
+                 "then the two paragraphs, to logs/report.log. Create the file if it "
                  "does not exist. Do not remove or alter anything already "
                  "in it.\n\n"
                  "Then write the current UNIX epoch (`date -u +%s`), bare "

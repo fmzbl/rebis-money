@@ -132,7 +132,8 @@
   (~ w-revert (why)
     '(m-do ($ "Revert the working tree to the last commit with "
               "`git checkout -- .` and `git clean -fd bin modules`. "
-              "Then append one timestamped line to logs/reverted.log saying: "
+              "Then append one line, timestamped with `date -u`, to "
+              "logs/reverted.log saying: "
               ,why ". Report the commit you reverted to.")))
 
   ; (w-parses) — does everything this rewrite touched still parse? 0 or 1.
