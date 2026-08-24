@@ -282,6 +282,21 @@
   ; the honest answer is what the run actually reasoned, not a summary written
   ; afterwards by something that was not there. The reasoning is kept beside
   ; the record rather than in it, so it costs no later prompt anything.
+  ;
+  ; ── step 5 is the prediction ────────────────────────────────────────────
+  ;
+  ; `scored` is the held-out return that just beat the incumbent, and it is
+  ; also a claim: roughly this, going forward. Writing it as its own scalar —
+  ; not inside logs/ledger.jsonl, which is an account for a person, not a
+  ; value a later round reads back — is what lets `c-check-prediction` obtain
+  ; it for free, the same way every other measurement in this file crosses
+  ; in: a file, never a sentence.
+  ;
+  ; `checked` starts at `0` because there is nothing yet to check it against —
+  ; the next fresh fold `c-baseline` measures is the first data this
+  ; prediction was not made against. `c-check-prediction` sets it once a
+  ; verdict is reached and leaves it alone after, so a long-lived incumbent is
+  ; graded on this prediction once, not every round for the rest of its life.
   (~ c-adopt (spec scored fold)
     '(std-performed
        (: medium
@@ -306,8 +321,67 @@
                 "4. For every symbol in state/candidate.json, run "
                 "`python3 bin/knowledge.py accept-latest SYMBOL` so durable "
                 "knowledge distinguishes promoted evidence from rejected trials.\n\n"
+                "5. This candidate's own prediction of its forward return is "
+                ,scored " as a ratio of the form n/10000 — the same figure as "
+                "step 3, spelled the same way. Write it, bare and nothing "
+                "else, to state/prediction/return. Write the bare digit 0, "
+                "and nothing else, to state/prediction/checked. Overwrite "
+                "whatever is at either path; this candidate's prediction "
+                "replaces whatever the previous incumbent's was.\n\n"
                 "Change nothing else. This authorises no trading.\n\n"
                 "Specification:\n" ,spec))))))
+
+  ; (c-mark-prediction-checked) — a verdict was reached; do not reach it again.
+  (~ c-mark-prediction-checked ()
+    '(m-do ($ "Write the bare digit 1, and nothing else, to "
+              "state/prediction/checked, replacing whatever is there.")))
+
+  ; (c-check-prediction before trades) — did the incumbent's own prediction
+  ; hold up on data its adoption never saw?
+  ;
+  ; `before` is `c-baseline`'s own reading for THIS round, and it is already
+  ; paid for — `c-attempt` calls this right after computing it, so the check
+  ; costs nothing beyond a few file reads on top of a measurement the round
+  ; was already going to make for `n-diminishing`. The first round after an
+  ; adoption, that fold is the first the promoted strategy's return was never
+  ; measured against; every round after, more so — which is what makes the
+  ; comparison honest rather than the strategy grading its own homework
+  ; again.
+  ;
+  ; Two gates before the verdict, both free and both already used elsewhere
+  ; in this file for the same reason: `checked` answers 1 (nothing to do)
+  ; when there is no prediction to check at all — `m-port`'s own fallback,
+  ; the same absent-file-is-a-fact-not-an-error reading `money-preflight`
+  ; already relies on — and `n-enough-evidence` refuses to grade a fold that
+  ; barely traded, the same floor `c-judge-evidence` holds every candidate to.
+  ; A round that cannot yet judge answers `0` and tries again next round,
+  ; when a fresh fold may carry more.
+  ;
+  ; The verdict itself feeds the same belief the record already keeps for
+  ; every other finding: `money-learned` when the prediction held, so a
+  ; strategy that keeps predicting itself correctly is recalled as one that
+  ; does; `money-correct` when it did not, which is the one sentence that
+  ; matters most here — a promoted strategy whose own forward return falls
+  ; away is exactly the case `money/memory` was written to stop the idea
+  ; generator from proposing again without knowing why it should not.
+  (~ c-check-prediction (before trades)
+    '(= checked (m-port "state/prediction/checked" |1|)
+        (% (n-at-least ,checked 1)
+           |1|
+           (% (n-enough-evidence ,trades)
+              (= predicted (m-port "state/prediction/return" |0|)
+                 (% (n-prediction-held predicted ,before)
+                    (-> (money-learned "prediction"
+                                       ($ "predicted " predicted " — actual "
+                                          ,before " on a fold never measured "
+                                          "against — held"))
+                        (c-mark-prediction-checked))
+                    (-> (money-correct "prediction"
+                                       ($ "predicted " predicted " — actual "
+                                          ,before " on a fold never measured "
+                                          "against — missed"))
+                        (c-mark-prediction-checked))))
+              |0|))))
 
   ; (c-what-to-change spec) — the file this round should rewrite.
   ;
@@ -457,26 +531,27 @@
       (# money/cycle)
       (-> (money-maybe-report)
           (= before (c-baseline ,fold)
-             (= after (c-round before ,fold)
-                (% (n-diminishing before after (c-threshold))
-                   ; This sample has stopped paying. Get new bars rather than
-                   ; searching these ones harder.
-                   (-> (c-renew ($ "improvement fell below the threshold at fold " ,fold))
-                       (c-from-fold ,mandate |1|))
-                   ; Still paying: advance to a window nothing has been selected
-                   ; against — but compact first. Every round adds a `strategy …` line
-                   ; through money-learned or money-correct, and the idea generator
-                   ; reads that subject before proposing anything. Left alone it grows
-                   ; without bound, so by the fifth round the generator is framed with
-                   ; four rounds of superseded steps and the recall it needs is
-                   ; competing with them.
-                   ;
-                   ; `std-compacted` is one firing that replaces the whole subject with
-                   ; what is now known about it: conclusions and what would overturn
-                   ; them, reasoning discarded. That last part is why it works — a
-                   ; summary that keeps the steps has compacted nothing.
-                   (-> (std-compacted strategy)
-                       (c-from-fold ,mandate |($ ,fold 1)|))))))))
+             (-> (c-check-prediction before (c-baseline-trades))
+                 (= after (c-round before ,fold)
+                    (% (n-diminishing before after (c-threshold))
+                       ; This sample has stopped paying. Get new bars rather than
+                       ; searching these ones harder.
+                       (-> (c-renew ($ "improvement fell below the threshold at fold " ,fold))
+                           (c-from-fold ,mandate |1|))
+                       ; Still paying: advance to a window nothing has been selected
+                       ; against — but compact first. Every round adds a `strategy …` line
+                       ; through money-learned or money-correct, and the idea generator
+                       ; reads that subject before proposing anything. Left alone it grows
+                       ; without bound, so by the fifth round the generator is framed with
+                       ; four rounds of superseded steps and the recall it needs is
+                       ; competing with them.
+                       ;
+                       ; `std-compacted` is one firing that replaces the whole subject with
+                       ; what is now known about it: conclusions and what would overturn
+                       ; them, reasoning discarded. That last part is why it works — a
+                       ; summary that keeps the steps has compacted nothing.
+                       (-> (std-compacted strategy)
+                           (c-from-fold ,mandate |($ ,fold 1)|)))))))))
 
   ; (c-renew why) — wait for bars nobody has seen, then freeze them.
   ;
@@ -567,5 +642,11 @@
                 "non-zero, which is expected on a first run — report that "
                 "plainly and do not create one.")))
          (m-port "state/score/baseline/annualized_return" |0|)))
+
+  ; (c-baseline-trades) — how many trades the incumbent's last measured fold
+  ; carried. `c-baseline` already ran the measurement that wrote this file;
+  ; this is one more free-ish read of what it wrote, not a second one.
+  (~ c-baseline-trades ()
+    '(m-port "state/score/baseline/trades" |0|))
 
 )

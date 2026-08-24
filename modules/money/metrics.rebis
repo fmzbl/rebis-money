@@ -141,6 +141,19 @@
   (~ n-enough-evidence (trades)
     '(n-at-least ,trades 12))
 
+  ; (n-prediction-held predicted actual) — did a promoted strategy's actual
+  ; forward return keep at least half of what its adoption predicted?
+  ;
+  ; The same half-threshold `n-overfit` already holds every candidate to at
+  ; the moment it is adopted. A promoted strategy's own held-out return WAS a
+  ; prediction — "expect roughly this, going forward" — and this is that
+  ; prediction measured against what the strategy has actually since done,
+  ; on data its own adoption never saw. Reusing the threshold rather than
+  ; inventing a second number: a system is not entitled to be more lenient
+  ; with itself after the fact than it was with the candidate before it.
+  (~ n-prediction-held (predicted actual)
+    '|([more] ,actual ([product] ,predicted 1/2))|)
+
   ; (n-overfit in-sample out-of-sample) — is the backtest lying?
   ;
   ; The single most important number in the system, and the reason it holds
